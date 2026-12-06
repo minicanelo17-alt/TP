@@ -14,9 +14,9 @@ export async function POST(request: Request) {
     const raw = await request.text();
     if (raw.length > 1000) return json({ error: "Неверные данные." }, 400);
     const input = JSON.parse(raw);
-    if (await ownerLogin(input.key)) return json({ ok: true });
+    if (await ownerLogin(input.login, input.password)) return json({ ok: true });
   } catch { /* incorrect input */ }
-  return json({ error: "Неверный ключ владельца." }, 401);
+  return json({ error: "Неверный логин или пароль владельца." }, 401);
 }
 
 export async function DELETE() {
