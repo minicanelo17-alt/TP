@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ArrowLeft, BusFront, CircleAlert, LockKeyhole, LogOut, ShieldCheck, Trash2 } from "lucide-react";
 import type { OwnerAnalytics } from "@/lib/owner-analytics-types";
 import RealAnalytics from "./real-analytics";
+import LegacyOwnerTools from "./legacy-owner-tools";
 
 type Entry = { id: number; name: string; model: string; image: string; hidden: boolean; demo: boolean };
 type OwnerReview = { id: string; author: string; carrierName: string; comment: string; cleanliness: number; driving: number; politeness: number; punctuality: number; createdAt: string };
@@ -22,6 +23,7 @@ export default function OwnerDashboard() {
   const [priceDraft, setPriceDraft] = useState(4990);
   const [promoDraft, setPromoDraft] = useState(true);
   const [notice, setNotice] = useState("");
+  const [activeArea, setActiveArea] = useState<"real" | "legacy">("real");
 
   const load = useCallback(async () => {
     const session = await fetch("/api/owner/session", { cache: "no-store" }).then((res) => res.json());
@@ -107,15 +109,21 @@ export default function OwnerDashboard() {
   return <div className="owner-page">
     <header className="owner-header"><a href="/" className="owner-logo"><img src="/tp-mark.svg" alt="" /> TransPort<span>.</span></a><a href="/" className="owner-return"><ArrowLeft size={16} /> На сайт</a></header>
     <main className="owner-main">
-      <div className="owner-title"><span><ShieldCheck size={16} /> ЗАКРЫТЫЙ ДОСТУП</span><h1>Кабинет владельца</h1><p>Управление каталогом, отзывами, подпиской и акцией для перевозчиков TransPort.</p></div>
+      <div className="owner-title"><span><ShieldCheck size={16} /> ЗАКРЫТЫЙ ДОСТУП</span><h1>Кабинет владельца</h1><p>Аналитика, управление каталогом и подпиской, а также инструменты прежней версии TransPort.</p></div>
       {error && <div className="owner-error" role="alert"><CircleAlert size={17} /> {error}</div>}
       {loading ? <div className="owner-card">Проверяем доступ…</div> : !configured ? <div className="owner-card"><LockKeyhole size={29} /><h2>Вход владельца не настроен</h2><p>Для входа задайте в Amvera PLATFORM_ADMIN_LOGIN (логин) и PLATFORM_ADMIN_KEY (новый случайный пароль не менее 24 символов).</p></div> : !loggedIn ? <div className="owner-card owner-login"><LockKeyhole size={30} /><h2>Вход для владельца</h2><p>Это отдельная защищённая ссылка. Регистрация заказчиков и перевозчиков не даёт доступа сюда.</p><form onSubmit={login}><label>Логин администратора<input name="login" type="text" autoComplete="username" required minLength={3} maxLength={100} placeholder="Ваш логин" /></label><label>Пароль администратора<input name="password" type="password" autoComplete="current-password" required minLength={24} placeholder="Введите пароль" /></label><button disabled={busy}>{busy ? "Проверяем…" : "Войти в кабинет"}</button></form></div> : <>
         <div className="owner-topline"><div><strong>{entries.filter((e) => !e.hidden).length}</strong> компаний в публичном каталоге · <strong>{entries.filter((e) => e.hidden).length}</strong> скрыто</div><button disabled={busy} onClick={async () => { await fetch("/api/owner/session", { method: "DELETE" }); setLoggedIn(false); setEntries([]); setAnalytics(null); }}><LogOut size={15} /> Выйти</button></div>
+        <div className="owner-mode-switch" role="group" aria-label="Режим кабинета владельца">
+          <button type="button" aria-pressed={activeArea === "real"} className={activeArea === "real" ? "active" : ""} onClick={() => setActiveArea("real")}>Рабочая панель · реальные данные</button>
+          <button type="button" aria-pressed={activeArea === "legacy"} className={activeArea === "legacy" ? "active" : ""} onClick={() => setActiveArea("legacy")}>Все инструменты прежней версии · демо</button>
+        </div>
+        {activeArea === "legacy" ? <LegacyOwnerTools /> : <>
         <nav className="owner-tabs" aria-label="Разделы кабинета владельца"><a href="#owner-analytics">Аналитика и онлайн</a><a href="#owner-pricing">Подписка и акция</a><a href="#owner-catalog">Перевозчики</a><a href="#owner-reviews">Отзывы</a></nav>
         {analytics && <RealAnalytics data={analytics} refresh={() => { void load().catch(() => setError("Не удалось обновить аналитику.")); }} />}
         {pricing && <div id="owner-pricing" className="owner-card owner-pricing"><h2>Подписка и акция для первых компаний</h2><p>Цена применяется только к новым платежам. Уже созданные счета сохраняют прежнюю сумму.</p><form onSubmit={savePricing}><label>Цена подписки, ₽ / месяц<input type="number" min="100" max="1000000" step="1" value={priceDraft} onChange={(e) => setPriceDraft(Number(e.target.value))} required /></label><label className="owner-promo-switch"><input type="checkbox" checked={promoDraft} onChange={(e) => setPromoDraft(e.target.checked)} /><span>Акция: {pricing.promotion.months} месяца бесплатно первым {pricing.promotion.limit} компаниям</span></label><div className="owner-promo-count"><strong>{pricing.promotion.claimed} из {pricing.promotion.limit}</strong> мест занято · осталось {pricing.promotion.remaining}. Одно бесплатное место на один ИНН. Срок начнётся после одобрения и публикации.</div><button type="submit" disabled={busy}>Сохранить настройки</button></form>{notice && <p className="owner-save-notice" role="status">{notice}</p>}</div>}
         <div id="owner-catalog" className="owner-card"><h2>Перевозчики в каталоге</h2><p>Тестовые компании можно убрать из общего поиска. Изменение действует для всех посетителей и сохраняется в базе.</p><div className="owner-list">{entries.filter((e) => !e.hidden).length ? entries.filter((e) => !e.hidden).map((entry) => <div className="owner-entry" key={entry.id}><img src={entry.image} alt="" /><div><strong>{entry.name}</strong><small>{entry.model} {entry.demo && "· демо"}</small></div><button disabled={busy} onClick={() => void remove(entry)}><Trash2 size={15} /> Удалить</button></div>) : <div className="owner-empty"><BusFront size={24} /> В каталоге пока нет компаний.</div>}</div></div>
         <div id="owner-reviews" className="owner-card"><h2>Отзывы заказчиков · {reviews.length}</h2><p>Комментарии зарегистрированных пользователей. Реальные поездки пока не подтверждаются системой.</p><div className="owner-list">{reviews.length ? reviews.map((review) => <div className="owner-entry owner-review" key={review.id}><div><strong>{review.author} → {review.carrierName}</strong><small>Чистота {review.cleanliness} · Вождение {review.driving} · Вежливость {review.politeness} · Подача {review.punctuality}</small><p>{review.comment}</p></div><button disabled={busy} onClick={() => void removeReview(review)}><Trash2 size={15} /> Удалить</button></div>) : <div className="owner-empty">Отзывов пока нет.</div>}</div></div>
+        </>}
       </>}
     </main>
   </div>;
