@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+
+# Закрытые разделы
+Disallow: /tp-owner
+Disallow: /?view=admin
+
+Host: transportforpassengers.ru
+Sitemap: https://transportforpassengers.ru/sitemap.xml
