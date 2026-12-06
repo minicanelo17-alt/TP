@@ -99,6 +99,23 @@ export const catalogEntries = pgTable("catalog_entries", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const visitorPresence = pgTable("visitor_presence", {
+  id: text("id").primaryKey(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  role: text("role", { enum: ["guest", "customer", "carrier", "owner"] }).notNull().default("guest"),
+  currentView: text("current_view").notNull().default("search"),
+  device: text("device").notNull().default("Браузер"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index("visitor_presence_last_seen_idx").on(table.lastSeenAt)]);
+
+export const routeSearches = pgTable("route_searches", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  originCity: text("origin_city").notNull(),
+  destinationCity: text("destination_city").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index("route_searches_created_idx").on(table.createdAt)]);
+
 export const carrierReviews = pgTable("carrier_reviews", {
   id: uuid("id").primaryKey().defaultRandom(),
   carrierId: integer("carrier_id").notNull().references(() => catalogEntries.id, { onDelete: "cascade" }),

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
+import PresenceTracker from "@/components/PresenceTracker";
 
 const siteTitle = "TransPort (TP) — агрегатор заказных перевозок";
 const siteDescription =
@@ -48,7 +49,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="ru">
-      <body>{children}</body>
+      <body><PresenceTracker />{children}</body>
     </html>
   );
 }

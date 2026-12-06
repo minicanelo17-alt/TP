@@ -1,5 +1,7 @@
 import { getCatalog } from "@/lib/catalog-store";
-import type { Trip } from "@/lib/types";
+import { db } from "@/db";
+import { routeSearches } from "@/db/schema";
+import { parseAddressEndpoint, type Trip } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +17,15 @@ export async function GET(request: Request) {
     withChildren: query.get("withChildren") === "true",
   } : undefined;
   try {
-    return Response.json({ carriers: await getCatalog(trip) }, { headers: { "Cache-Control": "no-store" } });
+    const carriers = await getCatalog(trip);
+    if (trip) {
+      const originCity = parseAddressEndpoint(trip.origin).city.slice(0, 100);
+      const destinationCity = parseAddressEndpoint(trip.destination).city.slice(0, 100);
+      if (originCity && destinationCity && originCity.toLowerCase() !== destinationCity.toLowerCase()) {
+        await db.insert(routeSearches).values({ originCity, destinationCity }).catch(() => {});
+      }
+    }
+    return Response.json({ carriers }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return Response.json({ error: "Не удалось загрузить каталог." }, { status: 500 });
   }

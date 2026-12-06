@@ -1,0 +1,27 @@
+export type OwnerAnalytics = {
+  generatedAt: string;
+  onlineNow: number;
+  active24h: number;
+  active7d: number;
+  onlineCustomers: number;
+  onlineCarriers: number;
+  onlineOwners: number;
+  onlineGuests: number;
+  onlineFeed: { role: string; currentView: string; device: string; secondsAgo: number }[];
+  totalAccounts: number;
+  registeredCustomers: number;
+  registeredCarriers: number;
+  newAccounts7d: number;
+  visibleCarriers: number;
+  hiddenCarriers: number;
+  realCarriersInCatalog: number;
+  pendingProfiles: number;
+  paidSubscriptions: number;
+  pendingPayments: number;
+  paidRevenueRub: number;
+  promoClaimed: number;
+  totalReviews: number;
+  averageReview: number | null;
+  totalSearches30d: number;
+  topRoutes: { route: string; count: number }[];
+};
