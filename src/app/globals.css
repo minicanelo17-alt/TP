@@ -1,0 +1,22 @@
+@import url("https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap");
+@import "tailwindcss";
+@import "../styles/base.css";
+@import "../styles/catalog.css";
+@import "../styles/panels.css";
+@import "../styles/responsive.css";
+@import "../styles/refinements.css";
+@import "../styles/transpace.css";
+@import "../styles/emerald-theme.css";
+@import "../styles/tp-polish.css";
+@import "../styles/real-reviews.css";
+@import "../styles/mobile-polish.css";
+
+.footer-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #c9dad0;
+  font-size: 12px;
+  font-weight: 600;
+}
+.footer-links a:hover { color: #a6ff6b; }

@@ -1,0 +1,313 @@
+/* ==========================================================================
+   TransPort — hero, заднее полотно, полоса преимуществ, вход в кабинет
+   ========================================================================== */
+
+/* Главное полотно: показываем исходное Full HD видео без постобработки,
+   которая размывала мелкие детали и скрывала реальное качество источника. */
+.emerald-hero-bg-video {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 55%;
+  opacity: 1;
+  filter: none !important;
+  transform: none;
+  animation: none;
+  will-change: auto;
+  pointer-events: none;
+}
+.emerald-hero-bg-photo {
+  display: none !important;
+}
+.emerald-hero-canvas::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(7, 25, 18, 0.1), transparent 38%, rgba(7, 25, 18, 0.26));
+}
+.emerald-hero-vignette {
+  background: linear-gradient(180deg, transparent 60%, rgba(7, 25, 18, 0.2)) !important;
+}
+
+/* Основное полотно совпадает по ширине с блоками ниже.
+   Затемнённый задний слой остаётся широким фоном за ним. */
+.emerald-double-canvas-wrap {
+  position: relative;
+  isolation: isolate;
+  padding: 14px 0 !important;
+}
+.emerald-double-canvas-wrap .search-hero.emerald-map-hero {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  z-index: 3;
+}
+
+.tp-rear-panel {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 100vw;
+  z-index: 1;
+  overflow: hidden;
+  transform: translateX(-50%);
+  border-top: 2px solid rgba(166, 255, 107, 0.16);
+  border-bottom: 2px solid rgba(166, 255, 107, 0.16);
+  background: #0b1f16;
+  pointer-events: none;
+}
+.tp-rear-panel-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 55%;
+  filter: none;
+}
+.tp-rear-panel-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(4, 16, 11, 0.62), rgba(4, 16, 11, 0.54) 50%, rgba(4, 16, 11, 0.65));
+}
+.tp-rear-panel-glow {
+  display: none;
+}
+/* Подсказки адреса должны быть поверх нижних действий, а не под ними. */
+.emerald-search-dock .trip-search { position: relative; z-index: 20; }
+.emerald-search-dock .quick-routes-bar { position: relative; z-index: 1; }
+.emerald-search-dock .address-popover { z-index: 100; }
+.emerald-search-dock .address-add-option { color: #144f2d; background: #e9f8de; border: 1px solid #b7e29d; font-weight: 750; margin-top: 5px; }
+.emerald-search-dock .address-add-option:hover { background: #d9f5c7; }
+.emerald-search-dock .address-add-option span { overflow-wrap: anywhere; }
+.quick-routes-bar .add-address-hero-chip { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; border-color: #a6ff6b77 !important; color: #dfffb8 !important; }
+.quick-routes-bar .add-address-hero-chip svg { flex-shrink: 0; }
+.quick-routes-bar .broadcast-hero-chip { margin-left: auto; }
+@media (max-width: 900px) {
+  .emerald-double-canvas-wrap {
+    padding: 12px 0 !important;
+  }
+}
+@media (max-width: 760px) {
+  .emerald-double-canvas-wrap {
+    padding: 10px 0 !important;
+  }
+}
+
+/* --- 3. Полоса преимуществ ------------------------------------------------ */
+.emerald-features-row {
+  position: relative;
+  isolation: isolate;
+  margin-top: 24px !important;
+  padding: 22px 26px !important;
+  border-radius: 20px !important;
+  border: 1px solid rgba(166, 255, 107, 0.2) !important;
+  background:
+    radial-gradient(120% 180% at 50% -40%, rgba(166, 255, 107, 0.12) 0%, transparent 58%),
+    linear-gradient(180deg, rgba(20, 56, 42, 0.9) 0%, rgba(10, 30, 21, 0.96) 100%) !important;
+  box-shadow:
+    0 18px 42px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 rgba(223, 255, 184, 0.12) !important;
+  overflow: hidden;
+  backdrop-filter: blur(10px);
+}
+.emerald-features-row::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(166, 255, 107, 0.65), transparent);
+  pointer-events: none;
+}
+.emerald-features-row::after {
+  content: "";
+  position: absolute;
+  top: -46px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 380px;
+  height: 90px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(166, 255, 107, 0.16), transparent 78%);
+  filter: blur(6px);
+  z-index: -1;
+  pointer-events: none;
+}
+.emerald-feature-item {
+  position: relative;
+  gap: 11px !important;
+  padding: 4px 6px;
+  border-radius: 14px;
+  transition: transform 0.18s ease, background 0.18s ease;
+}
+.emerald-feature-item:hover {
+  transform: translateY(-2px);
+  background: rgba(166, 255, 107, 0.05);
+}
+.emerald-feature-item + .emerald-feature-item::before {
+  content: "";
+  position: absolute;
+  top: 12%;
+  left: -8px;
+  width: 1px;
+  height: 76%;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    rgba(166, 255, 107, 0.16) 22%,
+    rgba(166, 255, 107, 0.16) 78%,
+    transparent
+  );
+  pointer-events: none;
+}
+.emerald-feature-orb {
+  position: relative;
+  width: 52px !important;
+  height: 52px !important;
+  background:
+    radial-gradient(circle at 50% 28%, rgba(223, 255, 184, 0.32) 0%, rgba(24, 66, 48, 0.96) 66%, rgba(11, 31, 22, 0.98) 100%) !important;
+  border: 1px solid rgba(166, 255, 107, 0.66) !important;
+  box-shadow:
+    0 0 0 4px rgba(166, 255, 107, 0.06),
+    0 0 22px rgba(166, 255, 107, 0.2),
+    inset 0 0 12px rgba(166, 255, 107, 0.14) !important;
+  color: #e7ffca !important;
+}
+.emerald-feature-orb::after {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  border: 1px solid rgba(223, 255, 184, 0.22);
+  pointer-events: none;
+}
+.emerald-feature-orb svg {
+  position: relative;
+  z-index: 1;
+  filter: drop-shadow(0 0 6px rgba(166, 255, 107, 0.45));
+}
+.emerald-feature-item strong {
+  font-size: 12.5px !important;
+  letter-spacing: 0.15px;
+  color: #eef7f1 !important;
+}
+
+/* --- 4. Кнопка входа в личный кабинет ------------------------------------- */
+.header-actions .profile-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  min-width: 0;
+  padding: 4px 11px 4px 5px;
+  border-radius: 999px;
+  background:
+    linear-gradient(180deg, rgba(34, 79, 58, 0.95) 0%, rgba(17, 46, 34, 0.98) 100%) !important;
+  border: 1px solid rgba(166, 255, 107, 0.34) !important;
+  color: #eef7f1 !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 4px 14px rgba(0, 0, 0, 0.28);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+.header-actions .profile-button:hover {
+  transform: translateY(-1px);
+  border-color: rgba(166, 255, 107, 0.68) !important;
+  background:
+    linear-gradient(180deg, rgba(40, 92, 67, 0.98) 0%, rgba(20, 54, 40, 0.99) 100%) !important;
+  box-shadow:
+    0 0 0 3px rgba(166, 255, 107, 0.09),
+    0 6px 18px rgba(0, 0, 0, 0.34);
+}
+.header-actions .profile-avatar {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+  color: #0b1f16;
+  background: radial-gradient(circle at 32% 26%, #f0ffd9 0%, #b9f57e 48%, #7ccf49 100%);
+  box-shadow:
+    0 0 0 1px rgba(166, 255, 107, 0.5),
+    0 0 12px rgba(166, 255, 107, 0.32),
+    inset 0 -2px 3px rgba(11, 31, 22, 0.22);
+}
+.header-actions .profile-avatar svg {
+  color: #10351f;
+  stroke-width: 2.4;
+}
+.header-actions .profile-avatar::after {
+  content: "";
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #a6ff6b;
+  border: 2px solid #123528;
+  box-shadow: 0 0 6px rgba(166, 255, 107, 0.8);
+}
+.header-actions .profile-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #f3faf5;
+  white-space: nowrap;
+}
+.header-actions .profile-button > svg:last-child {
+  color: #a6ff6b;
+  opacity: 0.85;
+}
+
+@media (max-width: 1440px) {
+  .header-actions .profile-label {
+    display: none;
+  }
+  .header-actions .profile-button {
+    padding: 4px;
+    height: 36px;
+    min-width: 36px;
+    justify-content: center;
+  }
+  .header-actions .profile-button > svg:last-child {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .emerald-features-row {
+    padding: 16px 14px !important;
+    gap: 10px !important;
+    margin-top: 18px !important;
+  }
+  .emerald-feature-item + .emerald-feature-item::before {
+    display: none;
+  }
+  .emerald-feature-orb {
+    width: 44px !important;
+    height: 44px !important;
+  }
+  .emerald-feature-item strong {
+    font-size: 11px !important;
+  }
+  .header-actions .profile-button {
+    height: 32px;
+    padding: 3px;
+  }
+  .header-actions .profile-avatar {
+    width: 26px;
+    height: 26px;
+    flex-basis: 26px;
+  }
+}

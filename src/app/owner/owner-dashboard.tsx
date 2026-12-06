@@ -1,0 +1,105 @@
+"use client";
+
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { ArrowLeft, BusFront, CircleAlert, LockKeyhole, LogOut, ShieldCheck, Trash2 } from "lucide-react";
+
+type Entry = { id: number; name: string; model: string; image: string; hidden: boolean; demo: boolean };
+type OwnerReview = { id: string; author: string; carrierName: string; comment: string; cleanliness: number; driving: number; politeness: number; punctuality: number; createdAt: string };
+type Pricing = { priceRub: number; promotion: { enabled: boolean; limit: number; claimed: number; remaining: number; months: number } };
+
+export default function OwnerDashboard() {
+  const [loggedIn, setLoggedIn] = useState(false);
+  const [configured, setConfigured] = useState(true);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [entries, setEntries] = useState<Entry[]>([]);
+  const [reviews, setReviews] = useState<OwnerReview[]>([]);
+  const [pricing, setPricing] = useState<Pricing | null>(null);
+  const [priceDraft, setPriceDraft] = useState(4990);
+  const [promoDraft, setPromoDraft] = useState(true);
+  const [notice, setNotice] = useState("");
+
+  const load = useCallback(async () => {
+    const session = await fetch("/api/owner/session", { cache: "no-store" }).then((res) => res.json());
+    setConfigured(Boolean(session.configured));
+    setLoggedIn(Boolean(session.loggedIn));
+    if (session.loggedIn) {
+      const [response, reviewResponse, priceResponse] = await Promise.all([
+        fetch("/api/owner/catalog", { cache: "no-store" }),
+        fetch("/api/owner/reviews", { cache: "no-store" }),
+        fetch("/api/owner/pricing", { cache: "no-store" }),
+      ]);
+      if (!response.ok || !reviewResponse.ok || !priceResponse.ok) throw new Error("Не удалось загрузить данные кабинета.");
+      setEntries((await response.json()).entries);
+      setReviews((await reviewResponse.json()).reviews);
+      const data = await priceResponse.json() as Pricing;
+      setPricing(data);
+      setPriceDraft(data.priceRub);
+      setPromoDraft(data.promotion.enabled);
+    }
+  }, []);
+
+  useEffect(() => { load().catch(() => setError("Не удалось загрузить кабинет.")).finally(() => setLoading(false)); }, [load]);
+
+  const login = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); setBusy(true); setError("");
+    try {
+      const form = new FormData(event.currentTarget);
+      const response = await fetch("/api/owner/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: form.get("key") }) });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || "Не удалось войти.");
+      await load();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Ошибка входа."); }
+    finally { setBusy(false); }
+  };
+
+  const savePricing = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); setBusy(true); setError(""); setNotice("");
+    try {
+      const response = await fetch("/api/owner/pricing", { method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ priceRub: priceDraft, promoEnabled: promoDraft }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Не удалось сохранить тариф.");
+      await load(); setNotice("Цена подписки и настройки акции сохранены.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Не удалось сохранить тариф."); }
+    finally { setBusy(false); }
+  };
+
+  const remove = async (entry: Entry) => {
+    if (!window.confirm(`Убрать «${entry.name}» из публичного каталога? Компания больше не будет доступна в поиске.`)) return;
+    setBusy(true); setError("");
+    try {
+      const response = await fetch("/api/owner/catalog", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: entry.id }) });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || "Не удалось удалить компанию.");
+      await load();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Ошибка удаления."); }
+    finally { setBusy(false); }
+  };
+
+  const removeReview = async (review: OwnerReview) => {
+    if (!window.confirm(`Удалить отзыв пользователя «${review.author}» о компании «${review.carrierName}»?`)) return;
+    setBusy(true); setError("");
+    try {
+      const response = await fetch("/api/owner/reviews", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: review.id }) });
+      if (!response.ok) throw new Error("Не удалось удалить отзыв.");
+      await load();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Ошибка удаления."); }
+    finally { setBusy(false); }
+  };
+
+  return <div className="owner-page">
+    <header className="owner-header"><a href="/" className="owner-logo"><img src="/tp-mark.svg" alt="" /> TransPort<span>.</span></a><a href="/" className="owner-return"><ArrowLeft size={16} /> На сайт</a></header>
+    <main className="owner-main">
+      <div className="owner-title"><span><ShieldCheck size={16} /> ЗАКРЫТЫЙ ДОСТУП</span><h1>Кабинет владельца</h1><p>Управление каталогом, отзывами, подпиской и акцией для перевозчиков TransPort.</p></div>
+      {error && <div className="owner-error" role="alert"><CircleAlert size={17} /> {error}</div>}
+      {loading ? <div className="owner-card">Проверяем доступ…</div> : !configured ? <div className="owner-card"><LockKeyhole size={29} /><h2>Вход владельца не настроен</h2><p>Для защиты панели задайте на сервере переменную PLATFORM_ADMIN_KEY — длинный секретный ключ не менее 24 символов.</p></div> : !loggedIn ? <div className="owner-card owner-login"><LockKeyhole size={30} /><h2>Вход для владельца</h2><p>Это отдельная защищённая ссылка. Регистрация заказчиков и перевозчиков не даёт доступа сюда.</p><form onSubmit={login}><label>Ключ владельца<input name="key" type="password" autoComplete="current-password" required placeholder="Введите секретный ключ" /></label><button disabled={busy}>{busy ? "Проверяем…" : "Войти в кабинет"}</button></form></div> : <>
+        <div className="owner-topline"><div><strong>{entries.filter((e) => !e.hidden).length}</strong> компаний в публичном каталоге · <strong>{entries.filter((e) => e.hidden).length}</strong> скрыто</div><button disabled={busy} onClick={async () => { await fetch("/api/owner/session", { method: "DELETE" }); setLoggedIn(false); setEntries([]); }}><LogOut size={15} /> Выйти</button></div>
+        {pricing && <div className="owner-card owner-pricing"><h2>Подписка и акция для первых компаний</h2><p>Цена применяется только к новым платежам. Уже созданные счета сохраняют прежнюю сумму.</p><form onSubmit={savePricing}><label>Цена подписки, ₽ / месяц<input type="number" min="100" max="1000000" step="1" value={priceDraft} onChange={(e) => setPriceDraft(Number(e.target.value))} required /></label><label className="owner-promo-switch"><input type="checkbox" checked={promoDraft} onChange={(e) => setPromoDraft(e.target.checked)} /><span>Акция: {pricing.promotion.months} месяца бесплатно первым {pricing.promotion.limit} компаниям</span></label><div className="owner-promo-count"><strong>{pricing.promotion.claimed} из {pricing.promotion.limit}</strong> мест занято · осталось {pricing.promotion.remaining}. Одно бесплатное место на один ИНН. Срок начнётся после одобрения и публикации.</div><button type="submit" disabled={busy}>Сохранить настройки</button></form>{notice && <p className="owner-save-notice" role="status">{notice}</p>}</div>}
+        <div className="owner-card"><h2>Перевозчики в каталоге</h2><p>Тестовые компании можно убрать из общего поиска. Изменение действует для всех посетителей и сохраняется в базе.</p><div className="owner-list">{entries.filter((e) => !e.hidden).length ? entries.filter((e) => !e.hidden).map((entry) => <div className="owner-entry" key={entry.id}><img src={entry.image} alt="" /><div><strong>{entry.name}</strong><small>{entry.model} {entry.demo && "· демо"}</small></div><button disabled={busy} onClick={() => void remove(entry)}><Trash2 size={15} /> Удалить</button></div>) : <div className="owner-empty"><BusFront size={24} /> В каталоге пока нет компаний.</div>}</div></div>
+        <div className="owner-card"><h2>Отзывы заказчиков · {reviews.length}</h2><p>Комментарии зарегистрированных пользователей. Реальные поездки пока не подтверждаются системой.</p><div className="owner-list">{reviews.length ? reviews.map((review) => <div className="owner-entry owner-review" key={review.id}><div><strong>{review.author} → {review.carrierName}</strong><small>Чистота {review.cleanliness} · Вождение {review.driving} · Вежливость {review.politeness} · Подача {review.punctuality}</small><p>{review.comment}</p></div><button disabled={busy} onClick={() => void removeReview(review)}><Trash2 size={15} /> Удалить</button></div>) : <div className="owner-empty">Отзывов пока нет.</div>}</div></div>
+      </>}
+    </main>
+  </div>;
+}
