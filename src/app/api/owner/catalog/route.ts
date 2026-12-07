@@ -1,7 +1,4 @@
-import { eq } from "drizzle-orm";
-import { db } from "@/db";
-import { catalogEntries } from "@/db/schema";
-import { seedCatalog } from "@/lib/catalog-store";
+import { getShared, saveShared } from "@/lib/platform-store";
 import { ownerLoggedIn } from "@/lib/owner-auth";
 
 export const dynamic = "force-dynamic";
@@ -9,9 +6,16 @@ const json = (data: object, status = 200) => Response.json(data, { status, heade
 
 export async function GET() {
   if (!await ownerLoggedIn()) return json({ error: "Войдите как владелец." }, 401);
-  await seedCatalog();
-  const entries = await db.select().from(catalogEntries);
-  return json({ entries: entries.map((entry) => ({ id: entry.id, name: entry.data.name, model: entry.data.model, image: entry.data.image, hidden: Boolean(entry.hidden), demo: entry.data.demo })) });
+  const state = await getShared();
+  const entries = state.carriers.map((entry) => ({
+    id: entry.id,
+    name: entry.name,
+    model: String(entry.model ?? ""),
+    image: String(entry.image ?? ""),
+    hidden: entry.status !== "active",
+    demo: Boolean(entry.demo),
+  }));
+  return json({ entries });
 }
 
 export async function DELETE(request: Request) {
@@ -19,9 +23,11 @@ export async function DELETE(request: Request) {
   try {
     const { id } = await request.json();
     if (!Number.isSafeInteger(id) || id < 1) return json({ error: "Неверная компания." }, 400);
-    const [entry] = await db.select().from(catalogEntries).where(eq(catalogEntries.id, id)).limit(1);
-    if (!entry) return json({ error: "Компания не найдена." }, 404);
-    await db.update(catalogEntries).set({ hidden: 1 }).where(eq(catalogEntries.id, id));
+    const state = await getShared();
+    const carrier = state.carriers.find((c) => c.id === id);
+    if (!carrier) return json({ error: "Компания не найдена." }, 404);
+    carrier.status = "hidden";
+    await saveShared(state);
     return json({ ok: true });
   } catch { return json({ error: "Не удалось удалить компанию." }, 400); }
 }

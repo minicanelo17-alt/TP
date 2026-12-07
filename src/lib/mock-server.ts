@@ -522,7 +522,7 @@ function run(role: Role, b: Body): Record<string, unknown> {
   return fail(`Действие «${action}» недоступно в локальной демо-версии.`);
 }
 
-export async function mockGet(mode: string, params: Record<string, string>, role: Role): Promise<unknown> {
+async function mockGetLocal(mode: string, params: Record<string, string>, role: Role): Promise<unknown> {
   await new Promise((r) => setTimeout(r, 60));
   if (mode === "catalog") return { carriers: searchCatalog() };
   if (mode === "session") return { ok: true };
@@ -538,7 +538,7 @@ export async function mockGet(mode: string, params: Record<string, string>, role
   return workspace(role);
 }
 
-export async function mockPost(body: Body, role: Role): Promise<unknown> {
+async function mockPostLocal(body: Body, role: Role): Promise<unknown> {
   await new Promise((r) => setTimeout(r, 120));
   const res = run(role, body);
   save();
@@ -573,6 +573,132 @@ function fileBlob(fid: number) {
   }
   return new Blob([f.content], { type: "text/plain;charset=utf-8" });
 }
+// ---------- Общая часть площадки на сервере ----------
+// Перевозчики, реклама, шапка, реквизиты, подписки, бухгалтерия и обращения, которые владелец
+// меняет в кабинете, сохраняются в PostgreSQL (/api/platform/*) и подгружаются в браузер,
+// поэтому их видят все посетители сайта. Заказы, чаты и избранное остаются в браузере.
+
+export function seedSharedState() {
+  const s = seed();
+  return {
+    carriers: s.carriers,
+    ads: s.ads,
+    billing: s.billing,
+    subscriptions: [] as CarrierSubscription[],
+    docs: [] as AccountingDoc[],
+    files: {} as Files,
+    tickets: [] as DB["tickets"],
+  };
+}
+
+type SharedSlice = {
+  rev: number;
+  carriers?: DB["carriers"];
+  ads?: AdBanner[];
+  billing?: Workspace["billing"];
+  subscriptions?: CarrierSubscription[];
+  docs?: AccountingDoc[];
+  files?: Files;
+  tickets?: DB["tickets"];
+};
+
+const LOCAL_ONLY_ACTIONS = new Set([
+  "pingPresence", "sandboxSwitchRole", "syncPayment", "syncSubscription", "claim", "ownerLogin",
+  "logout", "search", "favorite", "register", "login", "support", "changePassword", "revokeSessions",
+  "mfaBegin", "mfaConfirm", "mfaDisable", "sendChatMessage", "review", "book",
+]);
+
+let appliedRev = 0;
+let inflight: Promise<void> | null = null;
+let lastPull = 0;
+const inBrowser = () => typeof window !== "undefined";
+
+function applySlice(slice: SharedSlice, full: boolean, force = false) {
+  if (!slice || typeof slice.rev !== "number") return;
+  if (!force && slice.rev < appliedRev) return;
+  appliedRev = Math.max(appliedRev, slice.rev);
+  if (slice.carriers) {
+    // Для посетителя сохраняем локальную демо-карточку кабинета перевозчика, которой нет в общем каталоге.
+    const incoming = slice.carriers;
+    const localOwn = full ? [] : db.carriers.filter((c) => c.ownerRole === "carrier" && !incoming.some((s) => s.id === c.id));
+    db.carriers = [...incoming, ...localOwn];
+  }
+  if (slice.ads) db.ads = slice.ads;
+  if (slice.billing) db.billing = { ...db.billing, ...slice.billing };
+  if (full) {
+    if (slice.subscriptions) db.subscriptions = slice.subscriptions;
+    if (slice.docs) db.docs = slice.docs;
+    if (slice.files) db.files = slice.files;
+    if (slice.tickets) db.tickets = slice.tickets;
+  }
+  save();
+}
+
+async function pullShared(role: Role) {
+  if (role === "admin") {
+    const res = await fetch("/api/platform/admin", { cache: "no-store" });
+    if (res.ok) {
+      applySlice((await res.json()) as SharedSlice, true);
+      return;
+    }
+  }
+  const res = await fetch("/api/platform/public", { cache: "no-store" });
+  if (res.ok) applySlice((await res.json()) as SharedSlice, false);
+}
+
+/** Подтягивает общие данные с сервера (не чаще раза в 1.5 с). */
+function refreshShared(role: Role): Promise<void> {
+  if (!inBrowser()) return Promise.resolve();
+  if (inflight) return inflight;
+  if (Date.now() - lastPull < 1500) return Promise.resolve();
+  lastPull = Date.now();
+  inflight = pullShared(role).catch(() => {}).finally(() => { inflight = null; });
+  return inflight;
+}
+
+/** Отправляет всю общую часть владельца на сервер; сервер возвращает итоговое состояние. */
+async function pushAdmin() {
+  const res = await fetch("/api/platform/admin", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      carriers: db.carriers, ads: db.ads, billing: db.billing, subscriptions: db.subscriptions,
+      docs: db.docs, files: db.files, tickets: db.tickets,
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    lastPull = 0;
+    void refreshShared("admin");
+    throw new AppError(data.error || "Не удалось сохранить изменения на сервере. Войдите в кабинет владельца заново.", "SERVER");
+  }
+  applySlice(data as SharedSlice, true, true);
+}
+
+async function pushSupport(body: Body) {
+  await fetch("/api/platform/support", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: str(body.email), message: str(body.message) }),
+  }).catch(() => {});
+}
+
+export async function mockGet(mode: string, params: Record<string, string>, role: Role): Promise<unknown> {
+  await refreshShared(role);
+  return mockGetLocal(mode, params, role);
+}
+
+export async function mockPost(body: Body, role: Role): Promise<unknown> {
+  const res = await mockPostLocal(body, role);
+  const action = str(body.action);
+  if (role === "admin" && !LOCAL_ONLY_ACTIONS.has(action)) {
+    await pushAdmin();
+  } else if (action === "support") {
+    await pushSupport(body);
+  }
+  return res;
+}
+
 export function reviewsFor(carrierId: number) {
   return clone(db.reviews.filter((r) => r.carrierId === carrierId).reverse());
 }

@@ -1102,6 +1102,8 @@ export function AdminArea({
   state,
   initialData = null,
   forceOpen = false,
+  embedded = false,
+  hiddenTabs = [],
   refresh,
   notify,
   toSearch,
@@ -1109,13 +1111,17 @@ export function AdminArea({
   state: Workspace | null;
   initialData?: AdminData | null;
   forceOpen?: boolean;
+  /** Встроено в основную панель владельца: без дублирующей шапки и демо-статистики. */
+  embedded?: boolean;
+  /** Вкладки, которые не нужно показывать (например, демо-аналитика, если есть реальная). */
+  hiddenTabs?: string[];
   refresh: () => Promise<void>;
   notify: Notify;
   toSearch: () => void;
 }) {
   const allowed = forceOpen || state?.account.role === "admin";
   const [data, setData] = useState<AdminData | null>(initialData),
-    [tab, setTab] = useState("analytics"),
+    [tab, setTab] = useState(hiddenTabs.includes("analytics") ? "launch" : "analytics"),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
 
@@ -1235,7 +1241,7 @@ export function AdminArea({
         </div>
       ) : (
         <>
-          <div className="admin-stats admin-stats-four">
+          {!embedded && <div className="admin-stats admin-stats-four">
             <div>
               <ShieldCheck size={18} />
               <strong>{data?.analytics?.onlineNow ?? 1} онлайн</strong>
@@ -1260,7 +1266,7 @@ export function AdminArea({
               </strong>
               <span>Активной рекламы</span>
             </div>
-          </div>
+          </div>}
 
           <div className="section-tabs">
             {[
@@ -1274,7 +1280,7 @@ export function AdminArea({
               ["import", "Импорт CSV"],
               ["orders", "Заявки и чаты"],
               ["support", "Поддержка"],
-            ].map(([v, l]) => (
+            ].filter(([v]) => !hiddenTabs.includes(v)).map(([v, l]) => (
               <button
                 className={tab === v ? "active" : ""}
                 key={v}

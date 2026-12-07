@@ -1,0 +1,5 @@
+.owner-tools{margin-top:34px}
+.owner-tools-note{display:flex;gap:14px;align-items:flex-start;padding:18px 20px;margin-bottom:18px;border:1px solid rgba(134,239,172,.28);border-radius:16px;background:rgba(18,60,40,.55);color:#e0efdf}
+.owner-tools-note svg{flex:none;margin-top:2px;color:#86efac}
+.owner-tools-note strong{display:block;font-size:15px;color:#f7faf8}
+.owner-tools-note p{margin:6px 0 0;font-size:13px;line-height:1.55;color:#b9d3c2}

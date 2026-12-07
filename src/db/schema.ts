@@ -92,6 +92,14 @@ export const carrierVehicles = pgTable("carrier_vehicles", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+// Общее состояние площадки, которое владелец меняет в кабинете и которое видят все посетители
+// (перевозчики, реклама, шапка, реквизиты, подписки, бухгалтерия, обращения). Одна строка id = 'shared'.
+export const platformStore = pgTable("platform_store", {
+  id: text("id").primaryKey(),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const catalogEntries = pgTable("catalog_entries", {
   id: integer("id").primaryKey(),
   data: jsonb("data").$type<Carrier>().notNull(),

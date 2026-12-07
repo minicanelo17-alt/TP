@@ -6,6 +6,7 @@ import { AdminArea, type AdminData } from "@/components/PartnerArea";
 import { setSandboxRole } from "@/lib/client";
 import { mockGet } from "@/lib/mock-server";
 import type { Workspace } from "@/lib/types";
+import "./owner-tools.css";
 
 export default function LegacyOwnerTools() {
   const [state, setState] = useState<Workspace | null>(null);
@@ -24,16 +25,20 @@ export default function LegacyOwnerTools() {
   }, []);
 
   useEffect(() => {
-    void refresh().catch(() => setError("Не удалось открыть инструменты прежней версии."));
+    void refresh().catch(() => setError("Не удалось открыть инструменты управления площадкой."));
   }, [refresh]);
 
   return (
-    <section className="legacy-owner-tools" aria-label="Инструменты прежней версии">
-      <div className="legacy-owner-warning" role="note">
-        <CircleAlert size={22} />
+    <section id="owner-tools" className="owner-tools" aria-label="Инструменты управления площадкой">
+      <div className="owner-tools-note" role="note">
+        <CircleAlert size={20} />
         <div>
-          <strong>Прежняя панель сохранена — это демо-инструменты</strong>
-          <p>Здесь доступны знакомые вкладки: аналитика, бухгалтерия и акты, реклама, шапка сайта, реквизиты, перевозчики, импорт CSV, заявки, чаты и поддержка. Их данные пока хранятся только в этом браузере: действия здесь не меняют серверную базу PostgreSQL и не показываются другим посетителям. Для настоящих тарифов, каталога, отзывов и статистики используйте «Рабочую панель».</p>
+          <strong>Изменения сохраняются на сервере и сразу видны посетителям сайта</strong>
+          <p>
+            Перевозчики (в том числе импорт CSV), реклама, шапка сайта, реквизиты и подписки, бухгалтерия и закрывающие акты,
+            а также обращения поддержки сохраняются в базе PostgreSQL. Заявки и чаты заказчиков и их избранное пока
+            остаются в браузере.
+          </p>
         </div>
       </div>
       {error && <p className="legacy-owner-error" role="alert">{error}</p>}
@@ -43,6 +48,8 @@ export default function LegacyOwnerTools() {
           state={state}
           initialData={initialData}
           forceOpen
+          embedded
+          hiddenTabs={["analytics"]}
           refresh={refresh}
           notify={(message, isError) => {
             setNotice(isError ? "Ошибка: " + message : message);
@@ -51,7 +58,7 @@ export default function LegacyOwnerTools() {
           toSearch={() => window.location.assign("/")}
         />
       ) : !error ? (
-        <div className="owner-card">Загружаем инструменты прежней версии…</div>
+        <div className="owner-card">Загружаем инструменты управления площадкой…</div>
       ) : null}
     </section>
   );

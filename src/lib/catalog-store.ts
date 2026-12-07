@@ -1,17 +1,12 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { carrierReviews, catalogEntries } from "@/db/schema";
-import { searchCatalog as demoCatalog } from "@/lib/mock-server";
+import { getShared } from "@/lib/platform-store";
 import { parseAddressEndpoint, type Carrier, type Trip } from "@/lib/types";
 
+/** Гарантирует, что общее состояние создано и каталог синхронизирован (создание делает getShared). */
 export async function seedCatalog() {
-  const examples = demoCatalog().filter((carrier) => carrier.demo);
-  if (examples.length) {
-    await db.insert(catalogEntries).values(examples.map((carrier) => ({
-      id: carrier.id,
-      data: { ...carrier, rating: 0, reviews: 0 },
-    }))).onConflictDoNothing();
-  }
+  await getShared();
 }
 
 export async function getCatalog(trip?: Trip): Promise<Carrier[]> {
