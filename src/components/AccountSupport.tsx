@@ -330,8 +330,15 @@ export function SupportDialog({
             setBusy(true);
             setError("");
             try {
-              const r = await perform<{ id: number }>("support", data);
-              setTicket(r.id);
+              // Обращение сразу уходит на сервер: владелец видит его в кабинете.
+              const response = await fetch("/api/platform/support", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ email: String(data.email ?? ""), message: String(data.message ?? "") }),
+              });
+              const body = (await response.json().catch(() => ({}))) as { id?: number; error?: string };
+              if (!response.ok || !body.id) throw new Error(body.error || "Не удалось отправить обращение. Попробуйте позже.");
+              setTicket(body.id);
             } catch (e) {
               setError(errorText(e));
             } finally {
