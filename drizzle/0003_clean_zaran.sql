@@ -1,0 +1,1 @@
+ALTER TABLE "carrier_profiles" ADD COLUMN "cities" jsonb DEFAULT '[]'::jsonb NOT NULL;
