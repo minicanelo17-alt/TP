@@ -1,0 +1,17 @@
+# Зависимости и сборка
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Секреты: никогда не публикуйте
+.env
+.env.*
+!.env.example
+
+# Логи и служебные файлы
+npm-debug.log*
+.DS_Store
+.vscode/
+.idea/
