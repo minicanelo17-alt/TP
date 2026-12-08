@@ -24,6 +24,7 @@ export default function OwnerDashboard() {
   const [priceDraft, setPriceDraft] = useState(4990);
   const [promoDraft, setPromoDraft] = useState(true);
   const [notice, setNotice] = useState("");
+  const [toolsVersion, setToolsVersion] = useState(0);
 
   const load = useCallback(async () => {
     const session = await fetch("/api/owner/session", { cache: "no-store" }).then((res) => res.json());
@@ -91,6 +92,7 @@ export default function OwnerDashboard() {
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || "Не удалось удалить компанию.");
       await load();
+      setToolsVersion((v) => v + 1);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Ошибка удаления."); }
     finally { setBusy(false); }
   };
@@ -118,8 +120,8 @@ export default function OwnerDashboard() {
         {pricing && <div id="owner-pricing" className="owner-card owner-pricing"><h2>Подписка и акция для первых компаний</h2><p>Цена применяется только к новым платежам. Уже созданные счета сохраняют прежнюю сумму.</p><form onSubmit={savePricing}><label>Цена подписки, ₽ / месяц<input type="number" min="100" max="1000000" step="1" value={priceDraft} onChange={(e) => setPriceDraft(Number(e.target.value))} required /></label><label className="owner-promo-switch"><input type="checkbox" checked={promoDraft} onChange={(e) => setPromoDraft(e.target.checked)} /><span>Акция: {pricing.promotion.months} месяца бесплатно первым {pricing.promotion.limit} компаниям</span></label><div className="owner-promo-count"><strong>{pricing.promotion.claimed} из {pricing.promotion.limit}</strong> мест занято · осталось {pricing.promotion.remaining}. Одно бесплатное место на один ИНН. Срок начнётся после одобрения и публикации.</div><button type="submit" disabled={busy}>Сохранить настройки</button></form>{notice && <p className="owner-save-notice" role="status">{notice}</p>}</div>}
         <div id="owner-catalog" className="owner-card"><h2>Перевозчики в каталоге</h2><p>Тестовые компании можно убрать из общего поиска. Изменение действует для всех посетителей и сохраняется в базе.</p><div className="owner-list">{entries.filter((e) => !e.hidden).length ? entries.filter((e) => !e.hidden).map((entry) => <div className="owner-entry" key={entry.id}><img src={entry.image} alt="" /><div><strong>{entry.name}</strong><small>{entry.model} {entry.demo && "· демо"}</small></div><button disabled={busy} onClick={() => void remove(entry)}><Trash2 size={15} /> Удалить</button></div>) : <div className="owner-empty"><BusFront size={24} /> В каталоге пока нет компаний.</div>}</div></div>
         <div id="owner-reviews" className="owner-card"><h2>Отзывы заказчиков · {reviews.length}</h2><p>Комментарии зарегистрированных пользователей. Реальные поездки пока не подтверждаются системой.</p><div className="owner-list">{reviews.length ? reviews.map((review) => <div className="owner-entry owner-review" key={review.id}><div><strong>{review.author} → {review.carrierName}</strong><small>Чистота {review.cleanliness} · Вождение {review.driving} · Вежливость {review.politeness} · Подача {review.punctuality}</small><p>{review.comment}</p></div><button disabled={busy} onClick={() => void removeReview(review)}><Trash2 size={15} /> Удалить</button></div>) : <div className="owner-empty">Отзывов пока нет.</div>}</div></div>
-        <OwnerModeration onChanged={() => void load()} />
-        <LegacyOwnerTools />
+        <OwnerModeration onChanged={() => { void load(); setToolsVersion((v) => v + 1); }} />
+        <LegacyOwnerTools refreshKey={toolsVersion} />
       </>}
     </main>
   </div>;

@@ -114,12 +114,13 @@ function Calendar({
   );
 }
 
-function buildSuggestions(rawInput: string, typing: boolean, savedAddresses: string[]) {
+function buildSuggestions(rawInput: string, typing: boolean, savedAddresses: string[], extraCities: string[] = []) {
   const parsed = parseAddressEndpoint(rawInput);
   const q = rawInput.trim().toLowerCase().replaceAll("ё", "е");
+  const allCities = [...new Set([...CITIES, ...extraCities.filter(Boolean)])];
 
   // Build address suggestions for the currently recognized city
-  const activeCity = CITIES.includes(parsed.city) ? parsed.city : null;
+  const activeCity = allCities.includes(parsed.city) ? parsed.city : null;
   const cityLandmarks = activeCity
     ? (CITY_LANDMARKS[activeCity] || [
         "ж/д вокзал",
@@ -130,18 +131,18 @@ function buildSuggestions(rawInput: string, typing: boolean, savedAddresses: str
 
   if (!typing || !q) {
     return {
-      cities: CITIES.slice(0, 6),
+      cities: allCities.slice(0, 8),
       addresses: [...new Set([...savedAddresses, ...(cityLandmarks.length ? cityLandmarks : POPULAR_ADDRESS_OPTIONS)])].slice(0, 6),
     };
   }
 
-  const matchedCities = CITIES.filter((c) => {
+  const matchedCities = allCities.filter((c) => {
     const cl = c.toLowerCase().replaceAll("ё", "е");
     return (
       cl.includes(q) ||
       cl === parsed.city.toLowerCase().replaceAll("ё", "е")
     );
-  }).slice(0, 5);
+  }).slice(0, 6);
 
   const allAddrPool = [
     ...savedAddresses,
@@ -168,12 +169,14 @@ function buildSuggestions(rawInput: string, typing: boolean, savedAddresses: str
 
 export default function SearchHero({
   trip,
+  extraCities = [],
   heroTagline,
   busy,
   onSearch,
   onOpenBroadcast,
 }: {
   trip: Trip;
+  extraCities?: string[];
   heroTagline?: string;
   busy: boolean;
   onSearch: (t: Trip) => Promise<void>;
@@ -259,7 +262,7 @@ export default function SearchHero({
     resolveCityName(draft.destination) || trip.destination;
 
   const cityField = (key: "origin" | "destination", label: string) => {
-    const { cities, addresses } = buildSuggestions(draft[key], typing, savedAddresses);
+    const { cities, addresses } = buildSuggestions(draft[key], typing, savedAddresses, extraCities);
     const parsedCurrent = parseAddressEndpoint(draft[key]);
     const inputRef = key === "origin" ? originInputRef : destInputRef;
 

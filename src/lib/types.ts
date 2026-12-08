@@ -374,6 +374,35 @@ export function resolveCityName(raw: string): string {
   return parseAddressEndpoint(raw).full;
 }
 
+export function normalizeCityKey(raw: string): string {
+  const city = parseAddressEndpoint(raw).city;
+  return city
+    .trim()
+    .toLowerCase()
+    .replaceAll("ё", "е")
+    .replace(/\s+/g, " ");
+}
+
+export function normalizeCityList(raw: unknown): string[] {
+  const items = Array.isArray(raw)
+    ? raw
+    : typeof raw === "string"
+      ? raw.split(/[\r\n,;]+/)
+      : [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of items) {
+    const city = parseAddressEndpoint(String(item ?? "")).city.trim().slice(0, 100);
+    if (city.length < 2) continue;
+    const key = city.toLowerCase().replaceAll("ё", "е");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(city);
+    if (result.length >= 50) break;
+  }
+  return result;
+}
+
 export const CITY_LANDMARKS: Record<string, string[]> = {
   "Санкт-Петербург": [
     "площадь Восстания (Московский вокзал)",

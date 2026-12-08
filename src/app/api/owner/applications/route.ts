@@ -4,6 +4,8 @@ import { carrierProfiles, carrierVehicles, users } from "@/db/schema";
 import { ownerLoggedIn } from "@/lib/owner-auth";
 import { startFirstPeriodAfterApproval } from "@/lib/carrier-billing";
 import { hidePublishedCarrier, publishApprovedCarrier } from "@/lib/carrier-publish";
+import { getShared } from "@/lib/platform-store";
+import { normalizeCityList } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 const json = (body: object, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -11,31 +13,45 @@ const json = (body: object, status = 200) => Response.json(body, { status, heade
 export async function GET() {
   if (!await ownerLoggedIn()) return json({ error: "Войдите как владелец." }, 401);
   try {
-    const rows = await db.select({ profile: carrierProfiles, email: users.email })
-      .from(carrierProfiles)
-      .innerJoin(users, eq(users.id, carrierProfiles.userId))
-      .where(inArray(carrierProfiles.status, ["pending_review", "approved"]))
-      .orderBy(desc(carrierProfiles.updatedAt))
-      .limit(200);
-    const vehicles = await db.select().from(carrierVehicles);
+    const [rows, vehicles, shared] = await Promise.all([
+      db.select({ profile: carrierProfiles, email: users.email })
+        .from(carrierProfiles)
+        .innerJoin(users, eq(users.id, carrierProfiles.userId))
+        .where(inArray(carrierProfiles.status, ["pending_review", "approved"]))
+        .orderBy(desc(carrierProfiles.updatedAt))
+        .limit(200),
+      db.select().from(carrierVehicles),
+      getShared(),
+    ]);
     return json({
-      applications: rows.map(({ profile, email }) => ({
-        userId: profile.userId,
-        status: profile.status,
-        companyName: profile.companyName,
-        inn: profile.inn,
-        ogrn: profile.ogrn,
-        licenseNumber: profile.licenseNumber,
-        phone: profile.phone,
-        description: profile.description,
-        corporateShuttle: profile.corporateShuttle,
-        email,
-        updatedAt: profile.updatedAt.toISOString(),
-        vehicles: vehicles.filter((v) => v.userId === profile.userId).map((v) => ({
-          id: v.id, model: v.model, busClass: v.busClass, seats: v.seats, year: v.year,
-          pricePerDay: v.pricePerDay, photoUrl: v.photoUrl,
-        })),
-      })),
+      applications: rows.map(({ profile, email }) => {
+        const publishedCard = shared.carriers.find((c) => c.ownerUserId === profile.userId);
+        const publishedCities = Array.isArray(publishedCard?.cities)
+          ? publishedCard.cities.map((c) => String(c))
+          : [];
+        const profileCities = Array.isArray(profile.cities) && profile.cities.length
+          ? profile.cities
+          : publishedCities;
+        return {
+          userId: profile.userId,
+          status: profile.status,
+          companyName: profile.companyName,
+          inn: profile.inn,
+          ogrn: profile.ogrn,
+          licenseNumber: profile.licenseNumber,
+          phone: profile.phone,
+          description: profile.description,
+          cities: profileCities,
+          published: Boolean(publishedCard && publishedCard.status === "active"),
+          corporateShuttle: profile.corporateShuttle,
+          email,
+          updatedAt: profile.updatedAt.toISOString(),
+          vehicles: vehicles.filter((v) => v.userId === profile.userId).map((v) => ({
+            id: v.id, model: v.model, busClass: v.busClass, seats: v.seats, year: v.year,
+            pricePerDay: v.pricePerDay, photoUrl: v.photoUrl,
+          })),
+        };
+      }),
     });
   } catch {
     return json({ error: "Не удалось загрузить анкеты." }, 500);
@@ -53,7 +69,7 @@ export async function POST(request: Request) {
 
   const userId = typeof body.userId === "string" ? body.userId : "";
   const decision = body.decision;
-  if (!/^[0-9a-f-]{36}$/i.test(userId) || (decision !== "approve" && decision !== "reject")) {
+  if (!/^[0-9a-f-]{36}$/i.test(userId) || (decision !== "approve" && decision !== "reject" && decision !== "republish")) {
     return json({ error: "Некорректное решение." }, 400);
   }
 
@@ -64,6 +80,20 @@ export async function POST(request: Request) {
       .where(eq(carrierProfiles.userId, userId))
       .limit(1);
     if (!row) return json({ error: "Анкета не найдена." }, 404);
+
+    if (decision === "republish") {
+      if (row.profile.status !== "approved") return json({ error: "Повторно опубликовать можно только одобренную анкету." }, 409);
+      const cities = normalizeCityList(body.cities);
+      const finalCities = cities.length ? cities : normalizeCityList(row.profile.cities);
+      if (!finalCities.length) return json({ error: "Укажите хотя бы один город обслуживания." }, 400);
+      const vehicles = await db.select().from(carrierVehicles).where(eq(carrierVehicles.userId, userId));
+      if (!vehicles.length) return json({ error: "У компании нет добавленного транспорта." }, 400);
+      await publishApprovedCarrier(row.profile, vehicles, row.email, finalCities);
+      await db.update(carrierProfiles).set({ cities: finalCities, updatedAt: new Date() }).where(eq(carrierProfiles.userId, userId));
+      await startFirstPeriodAfterApproval(userId);
+      return json({ ok: true });
+    }
+
     if (row.profile.status !== "pending_review") return json({ error: "Эта анкета уже обработана." }, 409);
 
     if (decision === "reject") {
@@ -72,16 +102,15 @@ export async function POST(request: Request) {
       return json({ ok: true });
     }
 
-    const cities = Array.isArray(body.cities)
-      ? body.cities.map((c) => String(c).trim().slice(0, 100)).filter(Boolean).slice(0, 50)
-      : [];
-    if (!cities.length) return json({ error: "Укажите города, которые обслуживает компания." }, 400);
+    const incomingCities = normalizeCityList(body.cities);
+    const cities = incomingCities.length ? incomingCities : normalizeCityList(row.profile.cities);
+    if (!cities.length) return json({ error: "Укажите хотя бы один город, который обслуживает компания." }, 400);
 
     const vehicles = await db.select().from(carrierVehicles).where(eq(carrierVehicles.userId, userId));
     if (!vehicles.length) return json({ error: "У компании нет добавленного транспорта." }, 400);
 
     await publishApprovedCarrier(row.profile, vehicles, row.email, cities);
-    await db.update(carrierProfiles).set({ status: "approved", updatedAt: new Date() }).where(eq(carrierProfiles.userId, userId));
+    await db.update(carrierProfiles).set({ status: "approved", cities, updatedAt: new Date() }).where(eq(carrierProfiles.userId, userId));
     await startFirstPeriodAfterApproval(userId);
     return json({ ok: true });
   } catch {

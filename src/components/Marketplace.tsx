@@ -87,6 +87,7 @@ export default function Marketplace({
     ),
     [all, setAll] = useState(catalog),
     [results, setResults] = useState(available),
+    [filteredByRoute, setFilteredByRoute] = useState(false),
     [trip, setTrip] = useState<Trip>(INITIAL_TRIP),
     [state, setState] = useState<Workspace | null>(null),
     [carrierDemoState, setCarrierDemoState] = useState<Workspace | null>(
@@ -133,9 +134,13 @@ export default function Marketplace({
     await refresh();
     const a = await fetch("/api/catalog", { cache: "no-store" }).then((r) => r.json()) as { carriers: Carrier[] };
     setAll(a.carriers);
+    if (!filteredByRoute) {
+      setResults(a.carriers);
+      return;
+    }
     const r = await fetch(`/api/catalog?${new URLSearchParams({ origin: trip.origin, destination: trip.destination, date: trip.date, passengers: String(trip.passengers), withChildren: String(Boolean(trip.withChildren)) })}`, { cache: "no-store" }).then((response) => response.json()) as { carriers: Carrier[] };
     setResults(r.carriers);
-  }, [refresh, trip]);
+  }, [refresh, trip, filteredByRoute]);
   const navigate = useCallback((v: View) => {
     if (v === "carrier" && !initialPreviewSandbox) {
       window.location.assign("/account?role=carrier");
@@ -239,6 +244,7 @@ export default function Marketplace({
       if (!response.ok) throw new Error("Не удалось выполнить поиск.");
       const r = await response.json() as { carriers: Carrier[] };
       setTrip(t);
+      setFilteredByRoute(true);
       setResults(r.carriers);
       notify(
         r.carriers.length
@@ -251,6 +257,24 @@ export default function Marketplace({
       setSearching(false);
     }
   };
+  const showAllCarriers = async () => {
+    setSearching(true);
+    try {
+      const response = await fetch("/api/catalog", { cache: "no-store" });
+      if (!response.ok) throw new Error("Не удалось загрузить каталог.");
+      const r = await response.json() as { carriers: Carrier[] };
+      setAll(r.carriers);
+      setResults(r.carriers);
+      setFilteredByRoute(false);
+    } catch (e) {
+      notify(errorText(e), true);
+    } finally {
+      setSearching(false);
+    }
+  };
+  const catalogCities = Array.from(
+    new Set(all.flatMap((c) => (Array.isArray(c.cities) ? c.cities : []))),
+  );
   const nav = (mobile = false) => (
     <nav
       aria-label={mobile ? "Мобильная навигация" : "Главная навигация"}
@@ -377,6 +401,7 @@ export default function Marketplace({
           <>
             <SearchHero
               trip={trip}
+              extraCities={catalogCities}
               heroTagline={
                 state?.billing
                   ? state.billing.heroTagline
@@ -397,9 +422,11 @@ export default function Marketplace({
               onNavigate={navigate}
             />
             <Catalog
-              key={`${trip.origin}-${trip.destination}-${trip.date}-${trip.passengers}`}
+              key={`${filteredByRoute ? "route" : "all"}-${trip.origin}-${trip.destination}-${trip.date}-${trip.passengers}`}
               carriers={results}
               trip={trip}
+              filteredByRoute={filteredByRoute}
+              onShowAll={() => void showAllCarriers()}
               favorites={state?.favorites || []}
               onFavorite={favorite}
               onOpen={setSelected}

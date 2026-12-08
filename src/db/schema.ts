@@ -74,6 +74,7 @@ export const carrierProfiles = pgTable("carrier_profiles", {
   licenseNumber: text("license_number").notNull(),
   phone: text("phone").notNull(),
   description: text("description"),
+  cities: jsonb("cities").$type<string[]>().notNull().default([]),
   corporateShuttle: boolean("corporate_shuttle").notNull().default(false),
   status: text("status", { enum: ["draft", "pending_review", "approved", "rejected"] }).notNull().default("draft"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

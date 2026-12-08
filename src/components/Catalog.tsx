@@ -9,6 +9,7 @@ import {
   Grid2X2,
   Heart,
   LayoutList,
+  MapPin,
   Megaphone,
   SearchX,
   ShieldCheck,
@@ -121,6 +122,13 @@ export function CarrierCard({
             Парк: {c.fleetSize || 1}{" "}
             {plural(c.fleetSize || 1, ["автобус", "автобуса", "автобусов"])}
           </span>
+          {c.cities?.length > 0 && (
+            <span title={c.cities.join(", ")}>
+              <MapPin size={14} />
+              {c.cities.slice(0, 2).join(", ")}
+              {c.cities.length > 2 ? ` +${c.cities.length - 2}` : ""}
+            </span>
+          )}
           {c.amenities.includes("climate") && (
             <span>
               <Snowflake size={14} />
@@ -169,6 +177,8 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 export default function Catalog({
   carriers,
   trip,
+  filteredByRoute = false,
+  onShowAll,
   favorites,
   onFavorite,
   onOpen,
@@ -179,6 +189,8 @@ export default function Catalog({
 }: {
   carriers: Carrier[];
   trip: Trip;
+  filteredByRoute?: boolean;
+  onShowAll?: () => void;
   favorites: number[];
   onFavorite: (id: number) => void;
   onOpen: (c: Carrier) => void;
@@ -199,7 +211,7 @@ export default function Catalog({
   const [childrenOnly, setChildrenOnly] = useState(Boolean(trip.withChildren));
   const [min, setMin] = useState(0);
   const [max, setMax] = useState<number | null>(null);
-  const [limit, setLimit] = useState(4);
+  const [limit, setLimit] = useState(8);
   const ceiling = Math.max(
     100000,
     ...carriers.map((c) => Math.ceil(c.price / 10000) * 10000),
@@ -217,7 +229,7 @@ export default function Catalog({
     setMax(null);
     setVerified(false);
     setChildrenOnly(false);
-    setLimit(4);
+    setLimit(8);
   };
   const countFilters =
     types.length +
@@ -248,7 +260,9 @@ export default function Catalog({
           ? b.price - a.price
           : sort === "capacity"
             ? b.seats - a.seats
-            : b.rating - a.rating || b.reviews - a.reviews,
+            : Number(Boolean(a.demo)) - Number(Boolean(b.demo)) ||
+              b.rating - a.rating ||
+              b.reviews - a.reviews,
     );
   if (favoriteMode && !carriers.length)
     return (
@@ -468,13 +482,28 @@ export default function Catalog({
                   <Heart size={13} />
                   Ваш личный список
                 </>
-              ) : (
+              ) : filteredByRoute ? (
                 <>
                   <span>{trip.origin}</span>
                   <ArrowRight size={12} />
                   <span>{trip.destination}</span>
                   <i />
                   {dateText(trip.date)}
+                  {onShowAll && (
+                    <button
+                      type="button"
+                      className="reset-filters"
+                      style={{ marginLeft: 10 }}
+                      onClick={onShowAll}
+                    >
+                      Показать всех
+                    </button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <MapPin size={13} />
+                  <span>Все направления · укажите маршрут выше для точного подбора</span>
                 </>
               )}
             </div>
@@ -596,6 +625,15 @@ export default function Catalog({
                 Отправить заявку всем перевозчикам
                 <ArrowRight size={15} />
               </button>
+              {filteredByRoute && onShowAll && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={onShowAll}
+                >
+                  Показать всех перевозчиков
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-secondary"

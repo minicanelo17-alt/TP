@@ -2,7 +2,6 @@ import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import TransportClient from "./transport-client";
 import { getCatalog } from "@/lib/catalog-store";
-import { INITIAL_TRIP } from "@/lib/types";
 import { getCurrentUser } from "@/lib/auth";
 import { redirect } from "next/navigation";
 
@@ -16,6 +15,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   }
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required at runtime");
   await db.execute(sql`select 1`);
-  const [catalog, available] = await Promise.all([getCatalog(), getCatalog(INITIAL_TRIP)]);
-  return <TransportClient catalog={catalog} available={available} />;
+  const catalog = await getCatalog();
+  return <TransportClient catalog={catalog} available={catalog} />;
 }

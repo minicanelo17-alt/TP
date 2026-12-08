@@ -3,6 +3,8 @@ import { db } from "@/db";
 import { carrierProfiles, carrierVehicles } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { getPlatformSettings, getPromoAvailability, latestPayment, paidEntitlement, paymentConfigured, reconcileOwnPending } from "@/lib/carrier-billing";
+import { publishApprovedCarrier } from "@/lib/carrier-publish";
+import { normalizeCityList } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 const respond = (body: object, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -60,14 +62,44 @@ export async function POST(request: Request) {
       const phone = val("phone");
       const ogrn = val("ogrn");
       const description = val("description");
+      const cities = normalizeCityList(fields.cities);
       const corporateShuttle = fields.corporateShuttle === "on" || fields.corporateShuttle === true;
       if (companyName.length < 2 || companyName.length > 150 || !/^(\d{10}|\d{12})$/.test(inn) ||
           licenseNumber.length < 5 || licenseNumber.length > 100 || phone.length < 7 || phone.length > 40 ||
           ogrn.length > 15 || description.length > 2000) {
         return respond({ error: "Проверьте название, ИНН, лицензию и контактный телефон." }, 400);
       }
-      await db.insert(carrierProfiles).values({ userId: user.id, companyName, inn, licenseNumber, phone, ogrn: ogrn || null, description: description || null, corporateShuttle })
-        .onConflictDoUpdate({ target: carrierProfiles.userId, set: { companyName, inn, licenseNumber, phone, ogrn: ogrn || null, description: description || null, corporateShuttle, status: "draft", updatedAt: new Date() } });
+      if (!cities.length) {
+        return respond({ error: "Укажите хотя бы один город, в который вы ездите." }, 400);
+      }
+      const [existing] = await db.select().from(carrierProfiles).where(eq(carrierProfiles.userId, user.id)).limit(1);
+      const nextStatus = existing?.status === "approved"
+        ? "approved"
+        : existing?.status === "pending_review"
+          ? "pending_review"
+          : "draft";
+      await db.insert(carrierProfiles).values({
+        userId: user.id, companyName, inn, licenseNumber, phone,
+        ogrn: ogrn || null, description: description || null, cities, corporateShuttle, status: nextStatus,
+      }).onConflictDoUpdate({
+        target: carrierProfiles.userId,
+        set: {
+          companyName, inn, licenseNumber, phone,
+          ogrn: ogrn || null, description: description || null, cities, corporateShuttle,
+          status: nextStatus, updatedAt: new Date(),
+        },
+      });
+      if (nextStatus === "approved") {
+        const vehicles = await db.select().from(carrierVehicles).where(eq(carrierVehicles.userId, user.id));
+        if (vehicles.length) {
+          await publishApprovedCarrier(
+            { userId: user.id, companyName, inn, ogrn: ogrn || null, licenseNumber, phone, description: description || null, corporateShuttle },
+            vehicles,
+            user.email,
+            cities,
+          );
+        }
+      }
       return respond({ ok: true });
     }
     if (fields.action === "vehicle") {
@@ -88,18 +120,30 @@ export async function POST(request: Request) {
       const list = await db.select({ id: carrierVehicles.id }).from(carrierVehicles).where(eq(carrierVehicles.userId, user.id));
       if (list.length >= 10) return respond({ error: "Можно разместить не больше 10 машин." }, 400);
       await db.insert(carrierVehicles).values({ userId: user.id, model, busClass: busClass as "medium" | "large" | "double_decker", seats, year, pricePerDay, photoUrl: photoUrl || null });
+      if (profile.status === "approved" && profile.cities?.length) {
+        const vehicles = await db.select().from(carrierVehicles).where(eq(carrierVehicles.userId, user.id));
+        if (vehicles.length) await publishApprovedCarrier(profile, vehicles, user.email, profile.cities);
+      }
       return respond({ ok: true });
     }
     if (fields.action === "deleteVehicle") {
       const id = val("id");
       if (!/^[0-9a-f-]{36}$/i.test(id)) return respond({ error: "Неверный транспорт." }, 400);
       await db.delete(carrierVehicles).where(and(eq(carrierVehicles.id, id), eq(carrierVehicles.userId, user.id)));
+      const [profile] = await db.select().from(carrierProfiles).where(eq(carrierProfiles.userId, user.id)).limit(1);
+      if (profile?.status === "approved" && profile.cities?.length) {
+        const vehicles = await db.select().from(carrierVehicles).where(eq(carrierVehicles.userId, user.id));
+        if (vehicles.length) await publishApprovedCarrier(profile, vehicles, user.email, profile.cities);
+      }
       return respond({ ok: true });
     }
     if (fields.action === "submit") {
       const [profile] = await db.select().from(carrierProfiles).where(eq(carrierProfiles.userId, user.id)).limit(1);
       const [vehicle] = await db.select({ id: carrierVehicles.id }).from(carrierVehicles).where(eq(carrierVehicles.userId, user.id)).limit(1);
       if (!profile || !vehicle) return respond({ error: "Укажите данные компании и добавьте хотя бы одну машину." }, 400);
+      if (!Array.isArray(profile.cities) || !profile.cities.length) {
+        return respond({ error: "Укажите хотя бы один город обслуживания в данных компании и сохраните анкету." }, 400);
+      }
       await db.update(carrierProfiles).set({ status: "pending_review", updatedAt: new Date() }).where(eq(carrierProfiles.userId, user.id));
       return respond({ ok: true });
     }

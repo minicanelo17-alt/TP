@@ -4,11 +4,11 @@ import { useCallback, useEffect, useState } from "react";
 import { CircleAlert } from "lucide-react";
 import { AdminArea, type AdminData } from "@/components/PartnerArea";
 import { setSandboxRole } from "@/lib/client";
-import { mockGet } from "@/lib/mock-server";
+import { forceRefreshAdmin, mockGet } from "@/lib/mock-server";
 import type { Workspace } from "@/lib/types";
 import "./owner-tools.css";
 
-export default function LegacyOwnerTools() {
+export default function LegacyOwnerTools({ refreshKey = 0 }: { refreshKey?: number }) {
   const [state, setState] = useState<Workspace | null>(null);
   const [initialData, setInitialData] = useState<AdminData | null>(null);
   const [notice, setNotice] = useState("");
@@ -16,6 +16,7 @@ export default function LegacyOwnerTools() {
 
   const refresh = useCallback(async () => {
     setSandboxRole("admin");
+    await forceRefreshAdmin();
     const [workspace, admin] = await Promise.all([
       mockGet("state", {}, "admin"),
       mockGet("admin", {}, "admin"),
@@ -26,7 +27,7 @@ export default function LegacyOwnerTools() {
 
   useEffect(() => {
     void refresh().catch(() => setError("Не удалось открыть инструменты управления площадкой."));
-  }, [refresh]);
+  }, [refresh, refreshKey]);
 
   return (
     <section id="owner-tools" className="owner-tools" aria-label="Инструменты управления площадкой">

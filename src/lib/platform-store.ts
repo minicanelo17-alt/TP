@@ -117,7 +117,18 @@ export async function applyAdminPut(body: Record<string, unknown>): Promise<Shar
     if (!carriers.every((c) => c && Number.isSafeInteger(c.id) && c.id > 0 && typeof c.name === "string")) {
       throw new Error("Проверьте список перевозчиков.");
     }
-    state.carriers = carriers;
+    // Если клиент отправил старую ревизию (например, после одобрения новой анкеты в другом блоке),
+    // не затираем недавно опубликованных перевозчиков с ownerUserId.
+    const clientRev = typeof body.rev === "number" ? body.rev : null;
+    if (clientRev !== null && clientRev < state.rev) {
+      const incomingIds = new Set(carriers.map((c) => c.id));
+      const preserved = state.carriers.filter(
+        (c) => typeof c.ownerUserId === "string" && c.ownerUserId && !incomingIds.has(c.id),
+      );
+      state.carriers = [...carriers, ...preserved];
+    } else {
+      state.carriers = carriers;
+    }
   }
 
   const ads = list<AdBanner>(body.ads);

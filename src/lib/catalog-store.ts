@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { carrierReviews, catalogEntries } from "@/db/schema";
 import { getShared } from "@/lib/platform-store";
-import { parseAddressEndpoint, type Carrier, type Trip } from "@/lib/types";
+import { normalizeCityKey, type Carrier, type Trip } from "@/lib/types";
 
 /** Гарантирует, что общее состояние создано и каталог синхронизирован (создание делает getShared). */
 export async function seedCatalog() {
@@ -22,6 +22,7 @@ export async function getCatalog(trip?: Trip): Promise<Carrier[]> {
     const rating = rows.length ? Math.round(rows.reduce((sum, r) => sum + (r.cleanliness + r.driving + r.politeness + r.punctuality) / 4, 0) / rows.length * 10) : 0;
     return {
       ...data,
+      cities: Array.isArray(data.cities) ? data.cities : [],
       busClass: data.busClass ?? (data.kind === "bus" ? (data.seats >= 40 ? "large" : "medium") : null),
       corporateShuttle: data.corporateShuttle ?? (data.demo && [1, 4, 5].includes(data.id)),
       verified: data.demo ? false : data.verified,
@@ -30,11 +31,18 @@ export async function getCatalog(trip?: Trip): Promise<Carrier[]> {
     };
   }).filter((carrier) => {
     if (!trip) return true;
-    const origin = parseAddressEndpoint(trip.origin).city.toLowerCase();
-    const destination = parseAddressEndpoint(trip.destination).city.toLowerCase();
-    const available = carrier.cities.map((c) => c.toLowerCase());
+    const origin = normalizeCityKey(trip.origin);
+    const destination = normalizeCityKey(trip.destination);
+    const available = new Set(carrier.cities.map((c) => normalizeCityKey(c)).filter(Boolean));
+    const matchesCities = origin && destination
+      ? (origin === destination ? available.has(origin) : (available.has(origin) && available.has(destination)))
+      : origin
+        ? available.has(origin)
+        : destination
+          ? available.has(destination)
+          : true;
     return carrier.seats >= trip.passengers && (!trip.withChildren || carrier.childrenAllowed) &&
-      available.includes(origin) && available.includes(destination) &&
+      matchesCities &&
       !carrier.unavailableDates?.includes(trip.date);
-  }).sort((a, b) => b.rating - a.rating || b.reviews - a.reviews || a.id - b.id);
+  }).sort((a, b) => Number(Boolean(a.demo)) - Number(Boolean(b.demo)) || b.rating - a.rating || b.reviews - a.reviews || a.id - b.id);
 }

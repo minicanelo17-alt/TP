@@ -1,4 +1,5 @@
 import { getShared, saveShared, type StoredCarrier } from "@/lib/platform-store";
+import { normalizeCityList } from "@/lib/types";
 
 // Публикация перевозчика в общем каталоге после решения владельца по анкете.
 
@@ -37,13 +38,19 @@ export async function publishApprovedCarrier(
   const first = vehicles[0];
   const seats = Math.max(...vehicles.map((v) => v.seats));
   const photos = vehicles.map((v) => v.photoUrl).filter((p): p is string => Boolean(p));
+  const cleanCities = normalizeCityList(cities);
+  const busClass = vehicles.some((v) => v.busClass === "double_decker")
+    ? "double_decker"
+    : vehicles.some((v) => v.busClass === "large")
+      ? "large"
+      : "medium";
 
   const carrier: StoredCarrier = {
     id,
     name: profile.companyName,
     model: first.model,
     kind: seats >= 40 ? "bus" : seats >= 15 ? "minibus" : "van",
-    busClass: vehicles.some((v) => v.busClass !== "medium") ? "large" : "medium",
+    busClass,
     corporateShuttle: profile.corporateShuttle,
     seats,
     fleetSize: vehicles.length,
@@ -52,7 +59,7 @@ export async function publishApprovedCarrier(
     price: Math.min(...vehicles.map((v) => v.pricePerDay)),
     rating: 0,
     reviews: 0,
-    verified: false,
+    verified: true,
     status: "active",
     subscriptionStatus: "active",
     subscriptionUntil: null,
@@ -68,7 +75,7 @@ export async function publishApprovedCarrier(
     childrenAllowed: false,
     gaiNotificationSupport: false,
     childrenEquipment: [],
-    cities,
+    cities: cleanCities,
     amenities: [],
     about: profile.description || `${profile.companyName} — перевозчик TransPort.`,
     demo: false,

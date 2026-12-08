@@ -656,12 +656,21 @@ function refreshShared(role: Role): Promise<void> {
   return inflight;
 }
 
+/** Принудительно обновляет админские данные с сервера (например, после одобрения анкеты). */
+export async function forceRefreshAdmin(): Promise<void> {
+  if (!inBrowser()) return;
+  lastPull = 0;
+  inflight = null;
+  await pullShared("admin").catch(() => {});
+}
+
 /** Отправляет всю общую часть владельца на сервер; сервер возвращает итоговое состояние. */
 async function pushAdmin() {
   const res = await fetch("/api/platform/admin", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
+      rev: appliedRev,
       carriers: db.carriers, ads: db.ads, billing: db.billing, subscriptions: db.subscriptions,
       docs: db.docs, files: db.files, tickets: db.tickets,
     }),
