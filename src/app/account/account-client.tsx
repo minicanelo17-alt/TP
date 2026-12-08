@@ -60,6 +60,10 @@ export default function AccountClient() {
         window.location.assign(allowedReturn()!);
         return;
       }
+      if (data.user?.role === "carrier") {
+        window.location.assign("/account/carrier");
+        return;
+      }
       setUser(data.user);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Не удалось выполнить запрос.");
@@ -118,8 +122,8 @@ export default function AccountClient() {
                 {user.companyName && <div><span>Компания</span><strong>{user.companyName}</strong></div>}
                 {user.inn && <div><span>ИНН</span><strong>{user.inn}</strong></div>}
               </div>
-              <div className="auth-honest-note"><CircleAlert size={17} /><span>{user.role === "carrier" ? "Размещение компании начинается с оплаты. Анкета и транспорт откроются после подтверждения платежа. Каталог основной витрины пока работает в демо-режиме." : "Ваш аккаунт сохранён на сервере. Заявки основной витрины пока работают в демо-режиме и ещё не привязаны к аккаунту."}</span></div>
-              <a className="auth-submit" href={user.role === "carrier" ? "/account/carrier" : "/"}>{user.role === "carrier" ? "Перейти к размещению" : "Перейти к поиску"} <ArrowRight size={17} /></a>
+              <div className="auth-honest-note"><CircleAlert size={17} /><span>{user.role === "carrier" ? "В личном кабинете перевозчика доступны условия размещения, анкета компании, управление автопарком, подписка, биржа заказов и входящие чаты." : "Ваш аккаунт сохранён на сервере. Вы можете искать транспорт, оставлять заявки перевозчикам и писать отзывы."}</span></div>
+              <a className="auth-submit" href={user.role === "carrier" ? "/account/carrier" : "/"}>{user.role === "carrier" ? "Открыть кабинет перевозчика" : "Перейти к поиску"} <ArrowRight size={17} /></a>
               <a href="/account/reset" className="auth-logout"><KeyRound size={16} /> Сменить пароль через email</a>
               <button type="button" className="auth-logout" onClick={logout} disabled={busy}><LogOut size={16} /> Выйти из аккаунта</button>
             </div>
@@ -137,7 +141,6 @@ export default function AccountClient() {
               <form className="auth-form" onSubmit={submit}>
                 {mode === "register" && <>
                   <label>Ваше имя<input name="name" required minLength={2} maxLength={100} autoComplete="name" placeholder="Как к вам обращаться" /></label>
-                  {role === "carrier" && <><label>Название компании / ИП<input name="companyName" required minLength={2} maxLength={150} placeholder="ООО «Транспорт»" /></label><label>ИНН <span>(можно указать позже)</span><input name="inn" inputMode="numeric" pattern="[0-9]{10}|[0-9]{12}" placeholder="10 или 12 цифр" /></label></>}
                   <label>Телефон <span>(необязательно)</span><input name="phone" type="tel" maxLength={40} autoComplete="tel" placeholder="+7 (999) 000-00-00" /></label>
                 </>}
                 <label>Email<input name="email" type="email" required maxLength={254} autoComplete="email" placeholder="name@example.ru" /></label>

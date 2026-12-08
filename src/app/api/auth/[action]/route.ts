@@ -79,8 +79,8 @@ export async function POST(
     if (password.length < 12 || password.length > 128) {
       return response({ error: "Пароль должен содержать от 12 до 128 символов." }, 400);
     }
-    if (role === "carrier" && (companyName.length < 2 || companyName.length > 150)) {
-      return response({ error: "Укажите название компании или ИП." }, 400);
+    if (companyName.length > 150) {
+      return response({ error: "Название компании не должно превышать 150 символов." }, 400);
     }
     if (inn && !/^(\d{10}|\d{12})$/.test(inn)) {
       return response({ error: "ИНН должен содержать 10 или 12 цифр." }, 400);
@@ -95,7 +95,7 @@ export async function POST(
         name,
         email,
         passwordHash: await hashPassword(password),
-        companyName: role === "carrier" ? companyName : null,
+        companyName: role === "carrier" ? companyName || null : null,
         inn: role === "carrier" ? inn || null : null,
         phone: phone || null,
       }).returning();

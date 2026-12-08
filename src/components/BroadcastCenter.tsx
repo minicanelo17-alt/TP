@@ -60,7 +60,7 @@ export function BroadcastModal({
     setBusy(true);
     setError("");
     try {
-      const res = await perform<{ id: number }>("createBroadcast", {
+      const payload = {
         ...f,
         origin,
         destination,
@@ -71,7 +71,15 @@ export function BroadcastModal({
         childrenUnder7: isChildrenTrip && childrenUnder7,
         chaperonesCount: isChildrenTrip ? chaperonesCount : 0,
         consent: f.consent === "on",
-      });
+      };
+      const [res] = await Promise.all([
+        perform<{ id: number }>("createBroadcast", payload),
+        fetch("/api/tenders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        }).catch(() => {}),
+      ]);
       await onCreated(res.id);
     } catch (err) {
       setError(errorText(err));

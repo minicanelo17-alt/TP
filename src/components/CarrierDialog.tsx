@@ -93,7 +93,7 @@ export default function CarrierDialog({
     setError("");
     setBusy(true);
     try {
-      const r = await perform<{ id: number }>("book", {
+      const payload = {
         ...data,
         ...draft,
         time: pickupTime,
@@ -102,7 +102,15 @@ export default function CarrierDialog({
         chaperonesCount: isChildrenTrip ? chaperonesCount : 0,
         carrierId: c.id,
         consent: data.consent === "on",
-      });
+      };
+      const [r] = await Promise.all([
+        perform<{ id: number }>("book", payload),
+        fetch("/api/orders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        }).catch(() => {}),
+      ]);
       await onBooked(r.id);
     } catch (e) {
       setError(errorText(e));

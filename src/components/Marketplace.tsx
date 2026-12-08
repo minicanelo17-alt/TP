@@ -298,9 +298,9 @@ export default function Marketplace({
         </button>
       ))}
       {mobile && (
-        <button onClick={() => window.location.assign("/account?role=carrier")}>
+        <button onClick={() => window.location.assign(authUser?.role === "carrier" ? "/account/carrier" : "/account?role=carrier")}>
           <BusFront size={16} />
-          <span>Партнёрам</span>
+          <span>{authUser?.role === "carrier" ? "Кабинет" : "Партнёрам"}</span>
         </button>
       )}
     </nav>
@@ -356,9 +356,9 @@ export default function Marketplace({
                 <span>Защита данных</span>
               </button>
             )}
-            <a className="partner-link" href="/account?role=carrier">
+            <a className="partner-link" href={authUser?.role === "carrier" ? "/account/carrier" : "/account?role=carrier"}>
               <ShieldCheck size={15} />
-              <span>Перевозчикам</span>
+              <span>{authUser?.role === "carrier" ? "Кабинет перевозчика" : "Перевозчикам"}</span>
               <ArrowUpRight size={14} />
             </a>
             {(initialPreviewSandbox || state?.account.role === "admin") && (

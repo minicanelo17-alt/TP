@@ -9,7 +9,10 @@ export const dynamic = "force-dynamic";
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   const requestedView = (await searchParams).view;
-  if (requestedView === "carrier") redirect("/account?role=carrier");
+  if (requestedView === "carrier") {
+    const current = await getCurrentUser();
+    redirect(current?.role === "carrier" ? "/account/carrier" : "/account?role=carrier");
+  }
   if (requestedView === "orders" || requestedView === "favorites" || requestedView === "security") {
     if (!await getCurrentUser()) redirect(`/account?mode=login&next=${encodeURIComponent(`/?view=${requestedView}`)}`);
   }
