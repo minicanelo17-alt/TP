@@ -57,6 +57,13 @@
       "when": 1796820626544,
       "tag": "0007_user_consents",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796831036787,
+      "tag": "0008_deal_completion",
+      "breakpoints": true
     }
   ]
 }
