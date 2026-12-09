@@ -257,7 +257,7 @@ export function SubscriptionTab({
                 </div>
               )}
               {data.configured ? (
-                <Button
+                <><Button
                   type="button"
                   busy={busy}
                   onClick={() => void onCall("/api/carrier/payment")}
@@ -265,6 +265,9 @@ export function SubscriptionTab({
                   Оплатить {money(data.priceRub)} через ЮKassa
                   <ArrowRight size={15} />
                 </Button>
+                <p style={{ margin: "8px 0 0", fontSize: 12, color: "#9fb9a6" }}>
+                  Оплачивая, вы принимаете условия <a href="/offer" target="_blank" rel="noopener" style={{ color: "#a6ff6b", textDecoration: "underline" }}>оферты</a>. Срок размещения начнётся после проверки и публикации карточки.
+                </p></>
               ) : (
                 <div className="carrier-alert">
                   <CircleAlert size={16} /> Онлайн-оплата ЮKassa подключается владельцем площадки.

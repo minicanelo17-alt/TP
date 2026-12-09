@@ -575,6 +575,10 @@ export default function Marketplace({
               <ShieldCheck size={15} />
               Согласие на обработку данных
             </a>
+            <a href="/offer">
+              <ShieldCheck size={15} />
+              Оферта и цены для перевозчиков
+            </a>
             <button onClick={() => setDialog("support")}>
               <Headphones size={15} />
               Помощь и поддержка
