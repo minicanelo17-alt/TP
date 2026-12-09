@@ -83,6 +83,7 @@ export type CarrierOrderMessage = {
   offerPaymentUrl: string | null;
   offerRequisites: string | null;
   createdAt: string;
+  attachments: { id: string; fileName: string; mimeType: string; sizeBytes: number; url: string }[];
 };
 
 export type CarrierOrderItem = {
@@ -102,6 +103,7 @@ export type CarrierOrderItem = {
   isChildrenTrip: boolean;
   status: "pending" | "approved" | "paid" | "cancelled" | "declined";
   amount: number;
+  customerReportedPaidAt: string | null;
   createdAt: string;
   updatedAt: string;
   messages: CarrierOrderMessage[];

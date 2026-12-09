@@ -18,7 +18,7 @@ export function resetMailConfigured() {
 
 let transporter: ReturnType<typeof nodemailer.createTransport> | null = null;
 
-async function sendAccountMail(email: string, subject: string, text: string) {
+export async function sendAccountMail(email: string, subject: string, text: string) {
   const config = smtpConfig();
   if (!config) throw new Error("SMTP is not configured for account emails.");
   if (!transporter) {

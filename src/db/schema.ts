@@ -1,5 +1,6 @@
 import {
   boolean,
+  customType,
   index,
   integer,
   jsonb,
@@ -128,9 +129,13 @@ export const carrierOrders = pgTable("carrier_orders", {
   isChildrenTrip: boolean("is_children_trip").notNull().default(false),
   status: text("status", { enum: ["pending", "approved", "paid", "cancelled", "declined"] }).notNull().default("pending"),
   amount: integer("amount").notNull().default(0),
+  customerReportedPaidAt: timestamp("customer_reported_paid_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-}, (table) => [index("carrier_orders_carrier_idx").on(table.carrierUserId, table.createdAt)]);
+}, (table) => [
+  index("carrier_orders_carrier_idx").on(table.carrierUserId, table.createdAt),
+  index("carrier_orders_customer_idx").on(table.customerUserId, table.createdAt),
+]);
 
 export const carrierOrderMessages = pgTable("carrier_order_messages", {
   id: serial("id").primaryKey(),
@@ -143,6 +148,21 @@ export const carrierOrderMessages = pgTable("carrier_order_messages", {
   offerRequisites: text("offer_requisites"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [index("carrier_order_messages_order_idx").on(table.orderId, table.createdAt)]);
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
+
+/** Documents exchanged in a deal chat: invoices, contracts, payment receipts. */
+export const orderAttachments = pgTable("order_attachments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  orderId: integer("order_id").notNull().references(() => carrierOrders.id, { onDelete: "cascade" }),
+  messageId: integer("message_id").references(() => carrierOrderMessages.id, { onDelete: "cascade" }),
+  uploaderRole: text("uploader_role", { enum: ["customer", "carrier"] }).notNull(),
+  fileName: text("file_name").notNull(),
+  mimeType: text("mime_type").notNull(),
+  sizeBytes: integer("size_bytes").notNull(),
+  data: bytea("data").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index("order_attachments_order_idx").on(table.orderId, table.createdAt)]);
 
 export const routeTenders = pgTable("route_tenders", {
   id: serial("id").primaryKey(),

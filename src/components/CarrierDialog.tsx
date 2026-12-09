@@ -41,7 +41,7 @@ import {
   type Trip,
   type Account,
 } from "@/lib/types";
-import { perform, errorText } from "@/lib/client";
+import { errorText } from "@/lib/client";
 import { Button, Field, Honeypot, Modal, Notice, Verified } from "./ui";
 
 export default function CarrierDialog({
@@ -54,6 +54,7 @@ export default function CarrierDialog({
   onBooked,
   initialTab = "about",
   onReviewsChanged,
+  signedInRole = null,
 }: {
   c: Carrier;
   trip: Trip;
@@ -63,6 +64,7 @@ export default function CarrierDialog({
   onClose: () => void;
   onBooked: (id: number) => Promise<void>;
   initialTab?: "about" | "reviews";
+  signedInRole?: "customer" | "carrier" | null;
   onReviewsChanged?: (carrierId: number, summary: { rating: number; count: number }) => void;
 }) {
   const [stage, setStage] = useState<"detail" | "book">("detail");
@@ -108,15 +110,14 @@ export default function CarrierDialog({
         carrierId: c.id,
         consent: data.consent === "on",
       };
-      const [r] = await Promise.all([
-        perform<{ id: number }>("book", payload),
-        fetch("/api/orders", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        }).catch(() => {}),
-      ]);
-      await onBooked(r.id);
+      const response = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "Не удалось отправить заявку.");
+      await onBooked(result.id);
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -380,6 +381,21 @@ export default function CarrierDialog({
             </p>
           )}
         </>
+      ) : signedInRole !== "customer" ? (
+        <div className="booking-login-gate">
+          <MessageSquareText size={26} />
+          <h3>{signedInRole === "carrier" ? "Заявки отправляют заказчики" : "Войдите, чтобы отправить заявку"}</h3>
+          <p>
+            {signedInRole === "carrier"
+              ? "Вы вошли как перевозчик. Чтобы заказать транспорт, войдите в аккаунт заказчика."
+              : "Ответ перевозчика, счёт с реквизитами и документы придут в раздел «Мои заявки и чаты» и на вашу почту. Регистрация бесплатна и занимает минуту."}
+          </p>
+          <div className="booking-login-actions">
+            <a className="deal-pay-link" href={`/account?role=customer&mode=login&next=${encodeURIComponent(`/?carrier=${c.id}`)}`}>Войти</a>
+            <a className="customer-paid-btn" href={`/account?role=customer&next=${encodeURIComponent(`/?carrier=${c.id}`)}`}>Зарегистрироваться</a>
+            <button type="button" className="text-link" onClick={() => setStage("detail")}>Назад к перевозчику</button>
+          </div>
+        </div>
       ) : (
         <form onSubmit={submit} className="booking-form">
           <Honeypot />

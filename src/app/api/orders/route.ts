@@ -1,13 +1,34 @@
+import { desc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { carrierOrderMessages, carrierOrders } from "@/db/schema";
+import { carrierOrderMessages, carrierOrders, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
+import { carrierDealsLink, dealNumber, notify, withConversation } from "@/lib/order-chat";
 import { getShared } from "@/lib/platform-store";
 
 export const dynamic = "force-dynamic";
 const json = (body: object, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
+/** Customer's own deals with the full conversation and attached documents. */
+export async function GET() {
+  const user = await getCurrentUser();
+  if (!user) return json({ error: "Войдите в аккаунт заказчика." }, 401);
+  if (user.role !== "customer") return json({ error: "Раздел доступен заказчикам." }, 403);
+  try {
+    const orders = await db.select().from(carrierOrders)
+      .where(eq(carrierOrders.customerUserId, user.id))
+      .orderBy(desc(carrierOrders.updatedAt)).limit(100);
+    return json({ orders: await withConversation(orders) });
+  } catch {
+    return json({ error: "Не удалось загрузить заявки." }, 500);
+  }
+}
+
 export async function POST(request: Request) {
+  // A deal needs an account: otherwise the carrier's invoice and replies cannot reach the customer.
+  const me = await getCurrentUser();
+  if (!me) return json({ error: "Чтобы отправить заявку и получить счёт, войдите в аккаунт заказчика." }, 401);
+  if (me.role !== "customer") return json({ error: "Заявки отправляют заказчики. Войдите в аккаунт заказчика." }, 403);
   let body: Record<string, unknown>;
   try {
     const parsed: unknown = await request.json();
@@ -36,7 +57,8 @@ export async function POST(request: Request) {
   }
 
   try {
-    const [shared, user] = await Promise.all([getShared(), getCurrentUser()]);
+    const shared = await getShared();
+    const user = me;
     const card = shared.carriers.find((c) => c.id === carrierId);
     const carrierUserId = typeof card?.ownerUserId === "string" ? card.ownerUserId : null;
     const carrierName = card?.name || `Перевозчик #${carrierId}`;
@@ -53,7 +75,7 @@ export async function POST(request: Request) {
       passengers,
       contactName,
       phone,
-      email,
+      email: email || user.email,
       organization,
       notes,
       isChildrenTrip,
@@ -75,7 +97,19 @@ export async function POST(request: Request) {
       body: summary,
     });
 
-    return json({ ok: true, id: created.id }, 201);
+    if (carrierUserId) {
+      const [carrier] = await db.select({ email: users.email }).from(users).where(eq(users.id, carrierUserId)).limit(1);
+      await notify(carrier?.email, `Новая заявка ${dealNumber(created.id)}: ${origin} → ${destination}`, [
+        "Здравствуйте!",
+        `На TransPort поступила новая заявка ${dealNumber(created.id)}.`,
+        `Маршрут: ${origin} → ${destination}`,
+        `Дата: ${tripDate} в ${tripTime}, пассажиров: ${passengers}`,
+        "",
+        `Ответить и выставить счёт: ${carrierDealsLink()}`,
+      ]);
+    }
+
+    return json({ ok: true, id: created.id, carrierConnected: Boolean(carrierUserId) }, 201);
   } catch {
     return json({ error: "Не удалось сохранить заявку." }, 500);
   }

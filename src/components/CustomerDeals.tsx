@@ -1,0 +1,216 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  CalendarDays, CircleAlert, CircleCheck, Clock3, Copy, CreditCard, MessageSquareText, Search, Send, UsersRound, X,
+} from "lucide-react";
+import { AttachmentList, FilePicker, PickedFiles, type DealAttachment } from "./DealFiles";
+
+type Message = {
+  id: number; senderRole: "customer" | "carrier" | "system"; senderName: string; body: string;
+  offerAmount: number | null; offerPaymentUrl: string | null; offerRequisites: string | null;
+  createdAt: string; attachments: DealAttachment[];
+};
+type Deal = {
+  id: number; carrierId: number; carrierName: string; carrierUserId: string | null;
+  origin: string; destination: string; tripDate: string; tripTime: string; passengers: number;
+  status: "pending" | "approved" | "paid" | "cancelled" | "declined"; amount: number;
+  customerReportedPaidAt: string | null; createdAt: string; updatedAt: string; messages: Message[];
+};
+
+const STATUS_TEXT: Record<Deal["status"], string> = {
+  pending: "Ждёт ответа перевозчика",
+  approved: "Подтверждена",
+  paid: "Оплачена",
+  declined: "Отклонена перевозчиком",
+  cancelled: "Отменена",
+};
+const money = (v: number) => `${new Intl.NumberFormat("ru-RU").format(v)} ₽`;
+const deal = (id: number) => `TP-${String(id).padStart(4, "0")}`;
+const when = (iso: string) => new Date(iso).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short" });
+
+async function fetchDeals() {
+  const response = await fetch("/api/orders", { cache: "no-store" });
+  if (response.status === 401 || response.status === 403) return null;
+  if (!response.ok) throw new Error("Не удалось загрузить заявки.");
+  return (await response.json() as { orders: Deal[] }).orders;
+}
+
+export default function CustomerDeals({ autoOpenId, onFindCarrier }: { autoOpenId?: number | null; onFindCarrier: () => void }) {
+  const [deals, setDeals] = useState<Deal[] | null>(null);
+  const [signedOut, setSignedOut] = useState(false);
+  const [activeId, setActiveId] = useState<number | null>(autoOpenId ?? null);
+  const [text, setText] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
+  const [payMode, setPayMode] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const apply = useCallback((list: Deal[] | null) => {
+    if (!list) { setSignedOut(true); setDeals([]); return; }
+    setDeals(list);
+    setActiveId((prev) => (prev && list.some((d) => d.id === prev) ? prev : list[0]?.id ?? null));
+  }, []);
+  const reload = useCallback(async () => apply(await fetchDeals()), [apply]);
+
+  useEffect(() => {
+    let alive = true;
+    const tick = () => fetchDeals().then((list) => { if (alive) apply(list); }).catch(() => { if (alive) setError("Не удалось загрузить заявки."); });
+    tick();
+    const timer = window.setInterval(tick, 30_000);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [apply]);
+
+  const active = deals?.find((d) => d.id === activeId) || null;
+  const invoice = useMemo(() => [...(active?.messages || [])].reverse().find((m) => m.offerAmount) || null, [active]);
+  const closed = active ? active.status === "cancelled" || active.status === "declined" : true;
+  const canReportPaid = Boolean(active && invoice && active.status !== "paid" && !closed);
+
+  const post = async (action: "message" | "reportPaid" | "cancel", done: string) => {
+    if (!active) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const form = new FormData();
+      form.set("action", action);
+      form.set("body", text.trim());
+      files.forEach((file) => form.append("files", file));
+      const response = await fetch(`/api/orders/${active.id}`, { method: "POST", body: form });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || (response.status === 413 ? "Файлы слишком большие. Отправьте их по одному." : "Не удалось отправить."));
+      setText(""); setFiles([]); setPayMode(false);
+      await reload();
+      setNotice(done);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Не удалось отправить.");
+    } finally { setBusy(false); }
+  };
+
+  const send = (event: FormEvent) => {
+    event.preventDefault();
+    void post(payMode ? "reportPaid" : "message", payMode ? "Перевозчик получил уведомление об оплате." : "Сообщение отправлено перевозчику.");
+  };
+
+  if (!deals) return <section className="orders-section"><div className="customer-deals-empty">Загружаем ваши заявки…</div></section>;
+
+  return (
+    <section className="orders-section customer-deals">
+      <div className="page-intro">
+        <span className="eyebrow dark-eyebrow"><span className="tiny-dot" /> СДЕЛКИ С ПЕРЕВОЗЧИКАМИ</span>
+        <h1>Мои заявки и чаты</h1>
+        <p>Здесь приходят ответы перевозчиков, счета с реквизитами и документы. Оплата производится напрямую перевозчику, без комиссии TransPort.</p>
+      </div>
+
+      {signedOut ? (
+        <div className="customer-deals-empty"><MessageSquareText size={28} /><h3>Войдите, чтобы видеть свои заявки</h3>
+          <a className="deal-pay-link" href="/account?mode=login&next=%2F%3Fview%3Dorders">Войти как заказчик</a></div>
+      ) : !deals.length ? (
+        <div className="customer-deals-empty"><MessageSquareText size={28} /><h3>Заявок пока нет</h3>
+          <p>Выберите перевозчика в каталоге и нажмите «Написать / Заказать» — заявка и чат появятся здесь.</p>
+          <button type="button" className="deal-pay-link" onClick={onFindCarrier}><Search size={14} /> Найти перевозчика</button></div>
+      ) : (
+        <div className="customer-deals-layout">
+          <div className="customer-deals-list">
+            {deals.map((d) => (
+              <button key={d.id} type="button" className={`customer-deal-item ${d.id === activeId ? "active" : ""}`}
+                onClick={() => { setActiveId(d.id); setPayMode(false); setFiles([]); setError(""); setNotice(""); }}>
+                <div><strong>№ {deal(d.id)}</strong><span className={`deal-status deal-status-${d.status}`}>{d.customerReportedPaidAt && d.status !== "paid" && !["cancelled", "declined"].includes(d.status) ? "Оплата на проверке" : STATUS_TEXT[d.status]}</span></div>
+                <b>{d.origin} → {d.destination}</b>
+                <small>{d.carrierName} · {d.tripDate}{d.amount ? ` · ${money(d.amount)}` : ""}</small>
+              </button>
+            ))}
+          </div>
+
+          {active && (
+            <div className="customer-deal-panel">
+              <div className="customer-deal-head">
+                <div>
+                  <span className="customer-deal-num">Сделка № {deal(active.id)} · {active.carrierName}</span>
+                  <h3>{active.origin} → {active.destination}</h3>
+                  <div className="customer-deal-meta">
+                    <span><CalendarDays size={14} /> {active.tripDate} в {active.tripTime}</span>
+                    <span><UsersRound size={14} /> {active.passengers} пасс.</span>
+                    <span className={`deal-status deal-status-${active.status}`}>{STATUS_TEXT[active.status]}</span>
+                  </div>
+                </div>
+                {!closed && active.status !== "paid" && (
+                  <button type="button" className="customer-deal-cancel" disabled={busy}
+                    onClick={() => { if (window.confirm("Отменить заявку? Перевозчик получит уведомление.")) void post("cancel", "Заявка отменена."); }}>
+                    <X size={14} /> Отменить заявку
+                  </button>
+                )}
+              </div>
+
+              {!active.carrierUserId && (
+                <div className="deal-paid-alert"><CircleAlert size={16} /><span>Этот перевозчик пока не подключил онлайн-кабинет TransPort, поэтому ответ в чате может не прийти. Свяжитесь с ним по телефону из карточки.</span></div>
+              )}
+
+              {invoice ? (
+                <div className="deal-invoice customer-invoice">
+                  <span className="customer-invoice-label">Счёт от перевозчика · {when(invoice.createdAt)}</span>
+                  <strong>К оплате: {money(invoice.offerAmount!)}</strong>
+                  {invoice.offerRequisites && (
+                    <div className="customer-invoice-req">
+                      <span className="deal-invoice-req">{invoice.offerRequisites}</span>
+                      <button type="button" onClick={() => { void navigator.clipboard?.writeText(invoice.offerRequisites!); setNotice("Реквизиты скопированы."); }}>
+                        <Copy size={13} /> Скопировать
+                      </button>
+                    </div>
+                  )}
+                  <div className="customer-invoice-actions">
+                    {invoice.offerPaymentUrl && active.status !== "paid" && (
+                      <a className="deal-pay-link" href={invoice.offerPaymentUrl} target="_blank" rel="noopener noreferrer nofollow"><CreditCard size={14} /> Оплатить по ссылке перевозчика</a>
+                    )}
+                    {canReportPaid && !active.customerReportedPaidAt && (
+                      <button type="button" className="customer-paid-btn" onClick={() => { setPayMode(true); setNotice(""); }}><CircleCheck size={14} /> Я оплатил</button>
+                    )}
+                  </div>
+                  {active.status === "paid" ? <p className="customer-invoice-state ok"><CircleCheck size={14} /> Перевозчик подтвердил получение оплаты.</p>
+                    : active.customerReportedPaidAt ? <p className="customer-invoice-state"><Clock3 size={14} /> Вы сообщили об оплате {when(active.customerReportedPaidAt)}. Ждём подтверждения перевозчика.</p> : null}
+                  <AttachmentList files={invoice.attachments} />
+                </div>
+              ) : !closed && (
+                <p className="customer-invoice-wait"><Clock3 size={14} /> Перевозчик ещё не выставил счёт. Когда он это сделает, здесь появятся сумма, реквизиты и документы, а вам придёт письмо.</p>
+              )}
+
+              <div className="customer-deal-messages">
+                {active.messages.map((m) => (
+                  <div key={m.id} className={`customer-msg role-${m.senderRole}`}>
+                    <div className="customer-msg-meta"><b>{m.senderRole === "customer" ? "Вы" : m.senderName}</b><span><Clock3 size={11} /> {when(m.createdAt)}</span></div>
+                    <p>{m.body}</p>
+                    {m.offerAmount && m.id !== invoice?.id && <small className="customer-msg-old">Предыдущий счёт: {money(m.offerAmount)}</small>}
+                    {m.id !== invoice?.id && <AttachmentList files={m.attachments} />}
+                  </div>
+                ))}
+              </div>
+
+              {error && <p className="real-review-error" role="alert"><CircleAlert size={15} />{error}</p>}
+              {notice && <p className="real-review-success" role="status">{notice}</p>}
+
+              {!closed && (
+                <form className="customer-deal-composer" onSubmit={send}>
+                  {payMode && (
+                    <div className="customer-pay-box">
+                      <b>Сообщить об оплате {invoice?.offerAmount ? money(invoice.offerAmount) : ""}</b>
+                      <span>Приложите платёжное поручение или чек (PDF, JPG, PNG) — перевозчику будет проще найти платёж.</span>
+                      <button type="button" className="customer-deal-cancel" onClick={() => setPayMode(false)}>Отмена</button>
+                    </div>
+                  )}
+                  <PickedFiles files={files} disabled={busy} onRemove={(i) => setFiles((list) => list.filter((_, index) => index !== i))} />
+                  <div className="customer-deal-input">
+                    <FilePicker files={files} onChange={setFiles} disabled={busy} onError={setError} label={payMode ? "Платёжка" : "Файл"} />
+                    <input value={text} onChange={(e) => setText(e.target.value)} maxLength={2000}
+                      placeholder={payMode ? "Комментарий к оплате (необязательно)" : "Напишите перевозчику: место подачи, багаж, вопросы…"} />
+                    <button type="submit" className="deal-pay-link" disabled={busy || (!payMode && !text.trim() && !files.length)}>
+                      <Send size={14} /> {busy ? "Отправляем…" : payMode ? "Сообщить об оплате" : "Отправить"}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

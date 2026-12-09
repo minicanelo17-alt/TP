@@ -42,6 +42,7 @@ import { SupportDialog } from "./AccountSupport";
 import { AdminArea, PartnerArea, type AdminData } from "./PartnerArea";
 import PreviewRoleDock from "./PreviewRoleDock";
 import AccountSecurity from "./AccountSecurity";
+import CustomerDeals from "./CustomerDeals";
 import { Brand } from "./ui";
 const navItems = [
   { v: "search" as View, label: "Поиск транспорта", icon: Search },
@@ -300,7 +301,7 @@ export default function Marketplace({
         >
           <Icon size={16} />
           <span>{mobile && v === "search" ? "Поиск" : label}</span>
-          {v === "orders" && !!state?.bookings.length && (
+          {v === "orders" && initialPreviewSandbox && !!state?.bookings.length && (
             <small>{state.bookings.length}</small>
           )}
           {v === "favorites" && !!state?.favorites.length && (
@@ -469,9 +470,10 @@ export default function Marketplace({
           </>
         ) : view === "security" ? (
           authUser ? <AccountSecurity user={authUser} /> : null
+        ) : view === "orders" && !initialPreviewSandbox ? (
+          <CustomerDeals autoOpenId={autoOpenOrderId} onFindCarrier={() => navigate("search")} />
         ) : view === "orders" ? (
           <>
-            <div className="mb-5 rounded-xl border border-[#a6ff6b55] bg-[#163a2b] px-4 py-3 text-sm text-[#d9efd9]">Чаты и заявки в этой версии пока работают в демо-режиме и хранятся только в этом браузере. Для реальных заказов потребуется серверное подключение.</div>
             <Orders
               rows={state?.bookings || []}
               broadcasts={state?.broadcasts || []}
@@ -554,6 +556,7 @@ export default function Marketplace({
             setSelectedTab("about");
           }}
           initialTab={selectedTab}
+          signedInRole={authUser?.role ?? null}
           onReviewsChanged={(carrierId, summary) => {
             const apply = (list: Carrier[]) =>
               list.map((item) =>

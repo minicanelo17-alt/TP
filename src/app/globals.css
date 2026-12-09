@@ -10,6 +10,7 @@
 @import "../styles/tp-polish.css";
 @import "../styles/real-reviews.css";
 @import "../styles/mobile-polish.css";
+@import "../styles/deal-chat.css";
 
 .footer-links a {
   display: inline-flex;

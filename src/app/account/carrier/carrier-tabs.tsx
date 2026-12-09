@@ -24,6 +24,7 @@ import {
 import type { PublicUser } from "@/lib/auth";
 import { STATUS, dateText, money, normalizeCityKey } from "@/lib/types";
 import { Button, Field, Modal, Notice } from "@/components/ui";
+import { AttachmentList, FilePicker, PickedFiles } from "@/components/DealFiles";
 import type {
   CarrierOrderItem,
   OnboardingData,
@@ -568,6 +569,7 @@ export function OrdersTab({
   const [offerAmount, setOfferAmount] = useState("");
   const [offerUrl, setOfferUrl] = useState("");
   const [offerReq, setOfferReq] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -604,24 +606,26 @@ export function OrdersTab({
     if (!activeOrder) return;
     setBusy(true);
     try {
-      const response = await fetch("/api/carrier/orders", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          orderId: activeOrder.id,
-          action: "message",
-          body: replyText.trim(),
-          offerAmount: showOffer && offerAmount ? Number(offerAmount) : null,
-          offerPaymentUrl: showOffer ? offerUrl.trim() : null,
-          offerRequisites: showOffer ? offerReq.trim() : null,
-        }),
-      });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error || "Не удалось отправить сообщение.");
+      const form = new FormData();
+      form.set("orderId", String(activeOrder.id));
+      form.set("action", "message");
+      form.set("body", replyText.trim());
+      if (showOffer) {
+        form.set("offerAmount", offerAmount.trim());
+        form.set("offerPaymentUrl", offerUrl.trim());
+        form.set("offerRequisites", offerReq.trim());
+      }
+      files.forEach((file) => form.append("files", file));
+      const response = await fetch("/api/carrier/orders", { method: "POST", body: form });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(body.error || (response.status === 413 ? "Файлы слишком большие для отправки. Отправьте их по одному." : "Не удалось отправить сообщение."));
+      }
       setReplyText("");
+      setFiles([]);
       setShowOffer(false);
       await load();
-      onNotify(showOffer ? "Предложение и реквизиты отправлены в чат!" : "Сообщение отправлено.");
+      onNotify(showOffer ? "Счёт отправлен заказчику — он получит письмо со ссылкой на сделку." : "Сообщение отправлено.");
     } catch (cause) {
       onNotify(cause instanceof Error ? cause.message : "Ошибка отправки.", true);
     } finally {
@@ -675,6 +679,7 @@ export function OrdersTab({
             onClick={() => {
               setActiveId(o.id);
               setShowOffer(false);
+              setFiles([]);
             }}
           >
             <div className="carrier-inbox-top">
@@ -736,6 +741,20 @@ export function OrdersTab({
             </button>
           </div>
 
+          {activeOrder.customerReportedPaidAt && activeOrder.status !== "paid" && (
+            <div className="deal-paid-alert" role="status">
+              <CircleCheck size={16} />
+              <span>
+                Заказчик сообщил об оплате{" "}
+                {new Date(activeOrder.customerReportedPaidAt).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short" })}.
+                Проверьте поступление на счёт и нажмите «Отметить оплаченной».
+              </span>
+            </div>
+          )}
+          {activeOrder.status === "cancelled" && (
+            <div className="deal-paid-alert" role="status"><CircleCheck size={16} /><span>Заказчик отменил эту заявку.</span></div>
+          )}
+
           <div className="carrier-chat-messages">
             {activeOrder.messages.map((m) => (
               <div key={m.id} className={`carrier-msg role-${m.senderRole}`}>
@@ -748,12 +767,17 @@ export function OrdersTab({
                 </div>
                 <p>{m.body}</p>
                 {m.offerAmount && (
-                  <div className="carrier-msg-offer">
-                    <strong>Предложение оплаты: {money(m.offerAmount)}</strong>
-                    {m.offerRequisites && <small>Реквизиты: {m.offerRequisites}</small>}
-                    {m.offerPaymentUrl && <small>Ссылка оплаты: {m.offerPaymentUrl}</small>}
+                  <div className="deal-invoice">
+                    <strong>Счёт на оплату: {money(m.offerAmount)}</strong>
+                    {m.offerRequisites && <span className="deal-invoice-req">Реквизиты: {m.offerRequisites}</span>}
+                    {m.offerPaymentUrl && (
+                      <a className="deal-pay-link" href={m.offerPaymentUrl} target="_blank" rel="noopener noreferrer nofollow">
+                        <CreditCard size={14} /> Ссылка на оплату
+                      </a>
+                    )}
                   </div>
                 )}
+                <AttachmentList files={m.attachments || []} />
               </div>
             ))}
           </div>
@@ -780,16 +804,23 @@ export function OrdersTab({
                     />
                   </Field>
                   <Field label="Реквизиты для оплаты" full>
-                    <input
+                    <textarea
                       value={offerReq}
+                      maxLength={1500}
                       onChange={(e) => setOfferReq(e.target.value)}
-                      placeholder="ООО «...», ИНН ..., Р/с ..."
+                      placeholder={"ООО «...», ИНН ..., КПП ...\nР/с ..., Банк ..., БИК ..., К/с ...\nНазначение платежа: оплата по заявке TP-…"}
                     />
                   </Field>
+                  <p className="carrier-offer-hint" style={{ gridColumn: "1 / -1", margin: 0, fontSize: 12, color: "#9fb9a6" }}>
+                    Счёт, договор или акт в PDF / Word / Excel приложите кнопкой «Файл» ниже — заказчик сможет их скачать.
+                  </p>
                 </div>
               </div>
             )}
+            <PickedFiles files={files} disabled={busy} onRemove={(i) => setFiles((list) => list.filter((_, index) => index !== i))} />
             <div className="carrier-chat-input-row">
+              <FilePicker files={files} onChange={setFiles} disabled={busy || activeOrder.status === "cancelled"}
+                onError={(message) => onNotify(message, true)} />
               <button
                 type="button"
                 className={`carrier-offer-toggle ${showOffer ? "active" : ""}`}
