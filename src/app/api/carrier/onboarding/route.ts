@@ -13,6 +13,7 @@ import {
 import { publishApprovedCarrier } from "@/lib/carrier-publish";
 import { ALL_CHILDREN_EQUIPMENT_KEYS } from "@/lib/children-opgd";
 import { AMENITIES, normalizeCityList } from "@/lib/types";
+import { hasConsent, hasPublicationConsent, recordConsent } from "@/lib/consent";
 
 export const dynamic = "force-dynamic";
 const respond = (body: object, status = 200) =>
@@ -170,6 +171,9 @@ export async function POST(request: Request) {
       }
 
       const [existing] = await db.select().from(carrierProfiles).where(eq(carrierProfiles.userId, user.id)).limit(1);
+      if (!existing && (!hasConsent(fields) || !hasPublicationConsent(fields))) {
+        return respond({ error: "Отметьте согласие на обработку персональных данных, с Политикой конфиденциальности и на размещение сведений о компании." }, 400);
+      }
       const nextStatus = existing?.status === "approved"
         ? "approved"
         : existing?.status === "pending_review"
@@ -261,6 +265,7 @@ export async function POST(request: Request) {
         }
       }
 
+      if (!existing) await recordConsent(request, "carrier_profile", { userId: user.id, email: user.email }, ["company_publication"]);
       await syncIfApproved(user.id, user.email);
       return respond({ ok: true });
     }

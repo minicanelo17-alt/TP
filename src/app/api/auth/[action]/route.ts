@@ -9,6 +9,8 @@ import {
   toPublicUser,
   verifyPassword,
 } from "@/lib/auth";
+import { hasConsent, recordConsent } from "@/lib/consent";
+import { CONSENT_ERROR } from "@/lib/consent-shared";
 
 export const dynamic = "force-dynamic";
 
@@ -70,6 +72,7 @@ export async function POST(
     const companyName = typeof body.companyName === "string" ? body.companyName.trim() : "";
     const inn = typeof body.inn === "string" ? body.inn.trim() : "";
     const phone = typeof body.phone === "string" ? body.phone.trim() : "";
+    if (!hasConsent(body)) return response({ error: CONSENT_ERROR }, 400);
     if (role !== "customer" && role !== "carrier") {
       return response({ error: "Выберите роль: заказчик или перевозчик." }, 400);
     }
@@ -99,6 +102,7 @@ export async function POST(
         inn: role === "carrier" ? inn || null : null,
         phone: phone || null,
       }).returning();
+      await recordConsent(request, "register", { userId: user.id, email });
       await createSession(user.id);
       return response({ user: toPublicUser(user) }, 201);
     } catch (error) {

@@ -1,6 +1,7 @@
 "use client";
 import { OpgdInspectorBox } from "./ChildrenOpgdPanel";
 import RealReviews from "./RealReviews";
+import ConsentChecks from "./ConsentChecks";
 import { useState } from "react";
 import {
   ArrowLeft,
@@ -108,7 +109,6 @@ export default function CarrierDialog({
         childrenUnder7: isChildrenTrip && childrenUnder7,
         chaperonesCount: isChildrenTrip ? chaperonesCount : 0,
         carrierId: c.id,
-        consent: data.consent === "on",
       };
       const response = await fetch("/api/orders", {
         method: "POST",
@@ -575,13 +575,7 @@ export default function CarrierDialog({
             </div>
           </details>
 
-          <label className="consent">
-            <input name="consent" type="checkbox" defaultChecked required />
-            <span>
-              Согласен на передачу контактов выбранному перевозчику в защищённом
-              чате TransPort (AES-256-GCM).
-            </span>
-          </label>
+          <ConsentChecks publication="Согласен(на) на передачу моих контактов и данных заявки выбранному перевозчику" />
           {error && <Notice error>{error}</Notice>}
           <div className="form-actions">
             <small>

@@ -239,3 +239,15 @@ export const carrierReviews = pgTable("carrier_reviews", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [uniqueIndex("carrier_reviews_customer_carrier_unique").on(table.customerId, table.carrierId)]);
+
+/** Proof of consent (152-FZ): who agreed, to which document edition, in which form and when. */
+export const userConsents = pgTable("user_consents", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  email: text("email"),
+  documents: jsonb("documents").$type<string[]>().notNull(),
+  version: text("version").notNull(),
+  context: text("context", { enum: ["register", "booking", "tender", "carrier_profile", "support"] }).notNull(),
+  userAgent: text("user_agent"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index("user_consents_user_idx").on(table.userId, table.createdAt)]);

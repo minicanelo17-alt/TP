@@ -1,4 +1,5 @@
 "use client";
+import ConsentChecks from "./ConsentChecks";
 import { useState } from "react";
 import {
   ArrowRight,
@@ -334,7 +335,7 @@ export function SupportDialog({
               const response = await fetch("/api/platform/support", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ email: String(data.email ?? ""), message: String(data.message ?? "") }),
+                body: JSON.stringify({ email: String(data.email ?? ""), message: String(data.message ?? ""), pdConsent: data.pdConsent === "on", policyConsent: data.policyConsent === "on" }),
               });
               const body = (await response.json().catch(() => ({}))) as { id?: number; error?: string };
               if (!response.ok || !body.id) throw new Error(body.error || "Не удалось отправить обращение. Попробуйте позже.");
@@ -366,6 +367,7 @@ export function SupportDialog({
             />
           </Field>
           {error && <Notice error>{error}</Notice>}
+          <ConsentChecks />
           <Button type="submit" busy={busy}>
             Отправить обращение
             <Send size={15} />

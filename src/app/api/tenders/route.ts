@@ -1,6 +1,7 @@
 import { db } from "@/db";
 import { routeTenders } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
+import { hasConsent, hasPublicationConsent, recordConsent } from "@/lib/consent";
 
 export const dynamic = "force-dynamic";
 const json = (body: object, status = 200) =>
@@ -31,6 +32,9 @@ export async function POST(request: Request) {
   const organization = str("organization", 150);
   const notes = str("notes", 1500);
 
+  if (!hasConsent(body) || !hasPublicationConsent(body)) {
+    return json({ error: "Отметьте согласие на обработку персональных данных, с Политикой конфиденциальности и на публикацию маршрута." }, 400);
+  }
   if (!origin || !destination || !contactName || !phone) {
     return json({ error: "Заполните маршрут, имя и телефон." }, 400);
   }
@@ -53,6 +57,7 @@ export async function POST(request: Request) {
       notes,
       status: "open",
     }).returning();
+    await recordConsent(request, "tender", { userId: user?.id, email: email || user?.email }, ["tender_publication"]);
     return json({ ok: true, id: created.id }, 201);
   } catch {
     return json({ error: "Не удалось разместить заявку на бирже." }, 500);

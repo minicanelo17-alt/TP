@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, BusFront, Check, CircleAlert, KeyRound, LockKeyhole, LogOut, ShieldCheck, UserRound, UsersRound } from "lucide-react";
 import type { PublicUser } from "@/lib/auth";
+import ConsentChecks from "@/components/ConsentChecks";
 
 const allowedReturn = () => {
   const next = new URLSearchParams(window.location.search).get("next");
@@ -148,6 +149,7 @@ export default function AccountClient() {
                 <label>Пароль<input name="password" type="password" required minLength={mode === "register" ? 12 : 1} maxLength={128} autoComplete={mode === "register" ? "new-password" : "current-password"} placeholder={mode === "register" ? "Не менее 12 символов" : "Введите пароль"} /></label>
                 {mode === "login" && <a href="/account/reset" className="justify-self-end text-xs font-bold text-[#a6ff6b] hover:underline">Забыли пароль?</a>}
                 {error && <div role="alert" className="auth-error"><CircleAlert size={16} />{error}</div>}
+                {mode === "register" && <ConsentChecks />}
                 <button className="auth-submit" type="submit" disabled={busy}>{busy ? "Подождите…" : mode === "register" ? "Зарегистрироваться" : "Войти"}<ArrowRight size={17} /></button>
               </form>
               <p className="auth-footnote"><LockKeyhole size={15} /> {mode === "register" ? "Регистрация заказчика бесплатна. Публикация перевозчика требует проверки и оформления подписки." : "Нет аккаунта? Переключитесь на вкладку «Регистрация»."}</p>

@@ -4,6 +4,7 @@ import { carrierOrderMessages, carrierOrders, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { carrierDealsLink, dealNumber, notify, withConversation } from "@/lib/order-chat";
 import { getShared } from "@/lib/platform-store";
+import { hasConsent, hasPublicationConsent, recordConsent } from "@/lib/consent";
 
 export const dynamic = "force-dynamic";
 const json = (body: object, status = 200) =>
@@ -52,6 +53,9 @@ export async function POST(request: Request) {
   const notes = str("notes", 1500);
   const isChildrenTrip = Boolean(body.isChildrenTrip);
 
+  if (!hasConsent(body) || !hasPublicationConsent(body)) {
+    return json({ error: "Отметьте согласие на обработку персональных данных, с Политикой конфиденциальности и на передачу контактов перевозчику." }, 400);
+  }
   if (!Number.isInteger(carrierId) || carrierId < 1 || !origin || !destination || !contactName || !phone) {
     return json({ error: "Заполните маршрут, имя и телефон." }, 400);
   }
@@ -96,6 +100,8 @@ export async function POST(request: Request) {
       senderName: contactName,
       body: summary,
     });
+
+    await recordConsent(request, "booking", { userId: user.id, email: user.email }, ["contacts_to_carrier"]);
 
     if (carrierUserId) {
       const [carrier] = await db.select({ email: users.email }).from(users).where(eq(users.id, carrierUserId)).limit(1);
