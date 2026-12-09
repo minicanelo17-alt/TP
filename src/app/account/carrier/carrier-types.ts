@@ -101,9 +101,13 @@ export type CarrierOrderItem = {
   organization: string;
   notes: string;
   isChildrenTrip: boolean;
-  status: "pending" | "approved" | "paid" | "cancelled" | "declined";
+  status: "pending" | "approved" | "paid" | "completed" | "cancelled" | "declined";
   amount: number;
   customerReportedPaidAt: string | null;
+  carrierCompletedAt: string | null;
+  completedAt: string | null;
+  customerIssueAt: string | null;
+  tripDayReached: boolean;
   createdAt: string;
   updatedAt: string;
   messages: CarrierOrderMessage[];

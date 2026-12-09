@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
-  CalendarDays, CircleAlert, CircleCheck, Clock3, Copy, CreditCard, MessageSquareText, Search, Send, UsersRound, X,
+  CalendarDays, CircleAlert, CircleCheck, Clock3, Copy, CreditCard, Flag, MessageSquareText, PartyPopper, Search, Send, Star, UsersRound, X,
 } from "lucide-react";
 import { AttachmentList, FilePicker, PickedFiles, type DealAttachment } from "./DealFiles";
+import RealReviews from "./RealReviews";
 
 type Message = {
   id: number; senderRole: "customer" | "carrier" | "system"; senderName: string; body: string;
@@ -14,14 +15,17 @@ type Message = {
 type Deal = {
   id: number; carrierId: number; carrierName: string; carrierUserId: string | null;
   origin: string; destination: string; tripDate: string; tripTime: string; passengers: number;
-  status: "pending" | "approved" | "paid" | "cancelled" | "declined"; amount: number;
-  customerReportedPaidAt: string | null; createdAt: string; updatedAt: string; messages: Message[];
+  status: "pending" | "approved" | "paid" | "completed" | "cancelled" | "declined"; amount: number;
+  customerReportedPaidAt: string | null; carrierCompletedAt: string | null; completedAt: string | null;
+  customerIssueAt: string | null; tripDayReached: boolean; reviewed: boolean; needsConfirm: boolean;
+  createdAt: string; updatedAt: string; messages: Message[];
 };
 
 const STATUS_TEXT: Record<Deal["status"], string> = {
   pending: "Ждёт ответа перевозчика",
   approved: "Подтверждена",
   paid: "Оплачена",
+  completed: "Завершена",
   declined: "Отклонена перевозчиком",
   cancelled: "Отменена",
 };
@@ -43,6 +47,7 @@ export default function CustomerDeals({ autoOpenId, onFindCarrier }: { autoOpenI
   const [text, setText] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [payMode, setPayMode] = useState(false);
+  const [issueMode, setIssueMode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -65,9 +70,14 @@ export default function CustomerDeals({ autoOpenId, onFindCarrier }: { autoOpenI
   const active = deals?.find((d) => d.id === activeId) || null;
   const invoice = useMemo(() => [...(active?.messages || [])].reverse().find((m) => m.offerAmount) || null, [active]);
   const closed = active ? active.status === "cancelled" || active.status === "declined" : true;
-  const canReportPaid = Boolean(active && invoice && active.status !== "paid" && !closed);
+  const canReportPaid = Boolean(active && invoice && active.status !== "paid" && active.status !== "completed" && !closed);
+  const listBadge = (d: Deal) =>
+    d.status === "completed" && !d.reviewed ? { text: "Оцените перевозчика", cls: "deal-status-attention" }
+      : d.needsConfirm ? { text: "Подтвердите поездку", cls: "deal-status-attention" }
+        : d.customerReportedPaidAt && (d.status === "approved" || d.status === "pending") ? { text: "Оплата на проверке", cls: `deal-status-${d.status}` }
+          : { text: STATUS_TEXT[d.status], cls: `deal-status-${d.status}` };
 
-  const post = async (action: "message" | "reportPaid" | "cancel", done: string) => {
+  const post = async (action: "message" | "reportPaid" | "cancel" | "confirmTrip" | "reportIssue", done: string) => {
     if (!active) return;
     setBusy(true); setError(""); setNotice("");
     try {
@@ -78,7 +88,7 @@ export default function CustomerDeals({ autoOpenId, onFindCarrier }: { autoOpenI
       const response = await fetch(`/api/orders/${active.id}`, { method: "POST", body: form });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.error || (response.status === 413 ? "Файлы слишком большие. Отправьте их по одному." : "Не удалось отправить."));
-      setText(""); setFiles([]); setPayMode(false);
+      setText(""); setFiles([]); setPayMode(false); setIssueMode(false);
       await reload();
       setNotice(done);
     } catch (cause) {
@@ -88,6 +98,7 @@ export default function CustomerDeals({ autoOpenId, onFindCarrier }: { autoOpenI
 
   const send = (event: FormEvent) => {
     event.preventDefault();
+    if (issueMode) { void post("reportIssue", "Перевозчик получил ваше сообщение о проблеме."); return; }
     void post(payMode ? "reportPaid" : "message", payMode ? "Перевозчик получил уведомление об оплате." : "Сообщение отправлено перевозчику.");
   };
 
@@ -113,8 +124,8 @@ export default function CustomerDeals({ autoOpenId, onFindCarrier }: { autoOpenI
           <div className="customer-deals-list">
             {deals.map((d) => (
               <button key={d.id} type="button" className={`customer-deal-item ${d.id === activeId ? "active" : ""}`}
-                onClick={() => { setActiveId(d.id); setPayMode(false); setFiles([]); setError(""); setNotice(""); }}>
-                <div><strong>№ {deal(d.id)}</strong><span className={`deal-status deal-status-${d.status}`}>{d.customerReportedPaidAt && d.status !== "paid" && !["cancelled", "declined"].includes(d.status) ? "Оплата на проверке" : STATUS_TEXT[d.status]}</span></div>
+                onClick={() => { setActiveId(d.id); setPayMode(false); setIssueMode(false); setFiles([]); setError(""); setNotice(""); }}>
+                <div><strong>№ {deal(d.id)}</strong><span className={`deal-status ${listBadge(d).cls}`}>{listBadge(d).text}</span></div>
                 <b>{d.origin} → {d.destination}</b>
                 <small>{d.carrierName} · {d.tripDate}{d.amount ? ` · ${money(d.amount)}` : ""}</small>
               </button>
@@ -133,7 +144,7 @@ export default function CustomerDeals({ autoOpenId, onFindCarrier }: { autoOpenI
                     <span className={`deal-status deal-status-${active.status}`}>{STATUS_TEXT[active.status]}</span>
                   </div>
                 </div>
-                {!closed && active.status !== "paid" && (
+                {!closed && active.status !== "paid" && active.status !== "completed" && (
                   <button type="button" className="customer-deal-cancel" disabled={busy}
                     onClick={() => { if (window.confirm("Отменить заявку? Перевозчик получит уведомление.")) void post("cancel", "Заявка отменена."); }}>
                     <X size={14} /> Отменить заявку
@@ -143,6 +154,45 @@ export default function CustomerDeals({ autoOpenId, onFindCarrier }: { autoOpenI
 
               {!active.carrierUserId && (
                 <div className="deal-paid-alert"><CircleAlert size={16} /><span>Этот перевозчик пока не подключил онлайн-кабинет TransPort, поэтому ответ в чате может не прийти. Свяжитесь с ним по телефону из карточки.</span></div>
+              )}
+
+              {active.needsConfirm && !issueMode && (
+                <div className="deal-complete-card">
+                  <PartyPopper size={22} />
+                  <div>
+                    <b>Поездка {active.tripDate} состоялась?</b>
+                    <span>
+                      {active.carrierCompletedAt ? `${active.carrierName} отметил рейс как выполненный. ` : ""}
+                      {active.customerIssueAt ? "Вы сообщили о проблеме. Если вопрос решён, подтвердите поездку." : "Подтвердите, что всё прошло по договорённости, — и сможете оценить перевозчика."}
+                    </span>
+                  </div>
+                  <div className="deal-complete-actions">
+                    <button type="button" className="deal-pay-link" disabled={busy}
+                      onClick={() => void post("confirmTrip", "Спасибо! Сделка завершена — оцените, пожалуйста, перевозчика.")}>
+                      <CircleCheck size={14} /> Да, поездка состоялась
+                    </button>
+                    {!active.customerIssueAt && (
+                      <button type="button" className="customer-deal-cancel" disabled={busy} onClick={() => { setIssueMode(true); setPayMode(false); setNotice(""); }}>
+                        <Flag size={14} /> Нет, возникла проблема
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {active.status === "completed" && (
+                active.reviewed ? (
+                  <div className="deal-complete-card done">
+                    <CircleCheck size={20} />
+                    <div><b>Сделка завершена {active.completedAt ? new Date(active.completedAt).toLocaleDateString("ru-RU") : ""}</b><span>Спасибо за оценку! Её видят другие заказчики.</span></div>
+                    <a className="customer-paid-btn" href={`/?carrier=${active.carrierId}&tab=reviews`}><Star size={14} /> Мой отзыв</a>
+                  </div>
+                ) : (
+                  <div className="deal-rate-card">
+                    <div className="deal-rate-head"><Star size={18} fill="currentColor" /><div><b>Как прошла поездка с {active.carrierName}?</b><span>Оцените перевозчика — это займёт минуту. Отзыв получит отметку «Поездка подтверждена».</span></div></div>
+                    <RealReviews carrierId={active.carrierId} formOnly onChanged={() => { void reload(); setNotice("Спасибо за оценку!"); }} />
+                  </div>
+                )
               )}
 
               {invoice ? (
@@ -189,6 +239,13 @@ export default function CustomerDeals({ autoOpenId, onFindCarrier }: { autoOpenI
 
               {!closed && (
                 <form className="customer-deal-composer" onSubmit={send}>
+                  {issueMode && (
+                    <div className="customer-pay-box issue">
+                      <b>Что пошло не так?</b>
+                      <span>Опишите проблему: поездка не состоялась, опоздание, другой автобус… Перевозчик получит уведомление. При необходимости приложите фото или документы.</span>
+                      <button type="button" className="customer-deal-cancel" onClick={() => setIssueMode(false)}>Отмена</button>
+                    </div>
+                  )}
                   {payMode && (
                     <div className="customer-pay-box">
                       <b>Сообщить об оплате {invoice?.offerAmount ? money(invoice.offerAmount) : ""}</b>
@@ -200,9 +257,9 @@ export default function CustomerDeals({ autoOpenId, onFindCarrier }: { autoOpenI
                   <div className="customer-deal-input">
                     <FilePicker files={files} onChange={setFiles} disabled={busy} onError={setError} label={payMode ? "Платёжка" : "Файл"} />
                     <input value={text} onChange={(e) => setText(e.target.value)} maxLength={2000}
-                      placeholder={payMode ? "Комментарий к оплате (необязательно)" : "Напишите перевозчику: место подачи, багаж, вопросы…"} />
-                    <button type="submit" className="deal-pay-link" disabled={busy || (!payMode && !text.trim() && !files.length)}>
-                      <Send size={14} /> {busy ? "Отправляем…" : payMode ? "Сообщить об оплате" : "Отправить"}
+                      placeholder={issueMode ? "Опишите проблему (минимум 10 символов)" : payMode ? "Комментарий к оплате (необязательно)" : "Напишите перевозчику: место подачи, багаж, вопросы…"} />
+                    <button type="submit" className="deal-pay-link" disabled={busy || (issueMode ? text.trim().length < 10 : !payMode && !text.trim() && !files.length)}>
+                      <Send size={14} /> {busy ? "Отправляем…" : issueMode ? "Сообщить о проблеме" : payMode ? "Сообщить об оплате" : "Отправить"}
                     </button>
                   </div>
                 </form>

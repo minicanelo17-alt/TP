@@ -8,8 +8,8 @@ const json = (body: object, status = 200) => Response.json(body, { status, heade
 
 const CRITERIA = ["cleanliness", "driving", "politeness", "punctuality"] as const;
 type Criterion = (typeof CRITERIA)[number];
-/** Order statuses that confirm the customer actually arranged a trip with this carrier. */
-const CONFIRMED_ORDER: ("approved" | "paid")[] = ["approved", "paid"];
+/** A review is marked as a confirmed trip only when the customer confirmed the deal was completed. */
+const CONFIRMED_ORDER: "completed"[] = ["completed"];
 
 const shortName = (name: string) =>
   name.trim().split(/\s+/).map((part, index) => (index ? `${part[0]}.` : part)).join(" ");

@@ -127,9 +127,15 @@ export const carrierOrders = pgTable("carrier_orders", {
   organization: text("organization").notNull().default(""),
   notes: text("notes").notNull().default(""),
   isChildrenTrip: boolean("is_children_trip").notNull().default(false),
-  status: text("status", { enum: ["pending", "approved", "paid", "cancelled", "declined"] }).notNull().default("pending"),
+  status: text("status", { enum: ["pending", "approved", "paid", "completed", "cancelled", "declined"] }).notNull().default("pending"),
   amount: integer("amount").notNull().default(0),
   customerReportedPaidAt: timestamp("customer_reported_paid_at", { withTimezone: true }),
+  /** Carrier marked the trip as performed and asked the customer to confirm. */
+  carrierCompletedAt: timestamp("carrier_completed_at", { withTimezone: true }),
+  /** Customer confirmed the trip took place — the deal is completed and can be rated. */
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  /** Customer reported that the trip did not happen or went wrong. */
+  customerIssueAt: timestamp("customer_issue_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [

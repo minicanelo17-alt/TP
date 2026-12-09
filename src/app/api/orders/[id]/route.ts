@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { carrierOrderMessages, carrierOrders, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
-import { carrierDealsLink, dealNumber, notify, readOrderRequest, saveFiles, UploadError } from "@/lib/order-chat";
+import { carrierDealsLink, dealNumber, notify, readOrderRequest, reviewLink, saveFiles, tripDayReached, UploadError } from "@/lib/order-chat";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -55,8 +55,56 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return json({ ok: true });
     }
 
+    if (action === "confirmTrip") {
+      if (order.status === "completed") return json({ error: "Сделка уже завершена." }, 409);
+      if (order.status !== "approved" && order.status !== "paid") {
+        return json({ error: "Подтвердить поездку можно после того, как перевозчик подтвердил заявку." }, 409);
+      }
+      if (!order.carrierCompletedAt && !tripDayReached(order.tripDate)) {
+        return json({ error: `Подтвердить поездку можно в день поездки (${order.tripDate}) или после.` }, 409);
+      }
+      const now = new Date();
+      await db.update(carrierOrders).set({ status: "completed", completedAt: now, customerIssueAt: null, updatedAt: now })
+        .where(eq(carrierOrders.id, order.id));
+      await db.insert(carrierOrderMessages).values({
+        orderId: order.id, senderRole: "system", senderName: "TransPort",
+        body: ["Заказчик подтвердил, что поездка состоялась. Сделка завершена.", text ? `Комментарий: ${text}` : ""].filter(Boolean).join("\n"),
+      });
+      await notify(carrier?.email, `Сделка ${deal} завершена`, [
+        `Заказчик ${order.contactName} подтвердил, что поездка ${order.origin} → ${order.destination} (${order.tripDate}) состоялась.`,
+        "Спасибо за работу! Заказчику предложено оценить вашу компанию.",
+        `Открыть сделку: ${carrierDealsLink()}`,
+      ]);
+      await notify(me.email, `Как прошла поездка с ${order.carrierName}?`, [
+        "Здравствуйте!",
+        `Спасибо, что подтвердили поездку ${order.origin} → ${order.destination}.`,
+        `Пожалуйста, оцените перевозчика «${order.carrierName}»: чистоту, вождение, вежливость и пунктуальность. Это займёт минуту и поможет другим заказчикам.`,
+        `Оценить: ${reviewLink(order.carrierId)}`,
+      ]);
+      return json({ ok: true, carrierId: order.carrierId });
+    }
+
+    if (action === "reportIssue") {
+      if (order.status === "completed") return json({ error: "Сделка уже завершена. Напишите перевозчику в чате." }, 409);
+      if (text.length < 10) return json({ error: "Опишите, что произошло (не меньше 10 символов)." }, 400);
+      const now = new Date();
+      const [message] = await db.insert(carrierOrderMessages).values({
+        orderId: order.id, senderRole: "customer", senderName: order.contactName || me.name,
+        body: `Заказчик сообщил о проблеме с поездкой:\n${text}`,
+      }).returning({ id: carrierOrderMessages.id });
+      await saveFiles(order.id, message.id, "customer", files);
+      await db.update(carrierOrders).set({ customerIssueAt: now, updatedAt: now }).where(eq(carrierOrders.id, order.id));
+      await notify(carrier?.email, `Заказчик сообщил о проблеме по сделке ${deal}`, [
+        `Заказчик ${order.contactName} сообщил о проблеме с поездкой ${order.origin} → ${order.destination} (${order.tripDate}):`,
+        text,
+        "Свяжитесь с заказчиком в чате сделки, чтобы решить вопрос.",
+        `Открыть сделку: ${carrierDealsLink()}`,
+      ]);
+      return json({ ok: true });
+    }
+
     if (action === "reportPaid") {
-      if (order.status === "paid") return json({ error: "Перевозчик уже подтвердил оплату." }, 409);
+      if (order.status === "paid" || order.status === "completed") return json({ error: "Перевозчик уже подтвердил оплату." }, 409);
       if (!order.amount) return json({ error: "Перевозчик ещё не выставил счёт." }, 409);
       const [message] = await db.insert(carrierOrderMessages).values({
         orderId: order.id, senderRole: "customer", senderName: order.contactName || me.name,
@@ -74,7 +122,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
 
     if (action === "cancel") {
-      if (order.status === "paid") return json({ error: "Оплаченную сделку отменяйте по договорённости с перевозчиком в чате." }, 409);
+      if (order.status === "paid" || order.status === "completed") return json({ error: "Оплаченную или завершённую сделку отменяйте по договорённости с перевозчиком в чате." }, 409);
       await db.update(carrierOrders).set({ status: "cancelled", updatedAt: new Date() }).where(eq(carrierOrders.id, order.id));
       await db.insert(carrierOrderMessages).values({
         orderId: order.id, senderRole: "system", senderName: "TransPort",

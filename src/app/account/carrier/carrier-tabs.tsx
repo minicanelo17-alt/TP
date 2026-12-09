@@ -633,6 +633,26 @@ export function OrdersTab({
     }
   }
 
+  async function markCompleted() {
+    if (!activeOrder) return;
+    setBusy(true);
+    try {
+      const response = await fetch("/api/carrier/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId: activeOrder.id, action: "markCompleted" }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || "Не удалось отметить рейс.");
+      await load();
+      onNotify("Отлично! Заказчик получил письмо с просьбой подтвердить поездку и оценить вас.");
+    } catch (cause) {
+      onNotify(cause instanceof Error ? cause.message : "Ошибка.", true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function changeStatus(status: "approved" | "paid" | "declined") {
     if (!activeOrder) return;
     setBusy(true);
@@ -729,7 +749,38 @@ export function OrdersTab({
             </div>
           </div>
 
-          <div className="carrier-chat-status-actions">
+          {activeOrder.status === "completed" ? (
+            <div className="carrier-complete-banner done" role="status">
+              <CircleCheck size={16} />
+              <span>
+                Заказчик подтвердил, что поездка состоялась
+                {activeOrder.completedAt ? ` (${new Date(activeOrder.completedAt).toLocaleDateString("ru-RU")})` : ""}. Сделка завершена — заказчику предложено оценить вашу компанию.
+              </span>
+            </div>
+          ) : (activeOrder.status === "approved" || activeOrder.status === "paid") && activeOrder.tripDayReached ? (
+            activeOrder.carrierCompletedAt ? (
+              <div className="carrier-complete-banner" role="status">
+                <Clock3 size={16} />
+                <span>Вы отметили рейс выполненным. Ждём, когда заказчик подтвердит поездку.</span>
+              </div>
+            ) : (
+              <div className="carrier-complete-banner" role="status">
+                <CalendarDays size={16} />
+                <span>Поездка {activeOrder.tripDate} в {activeOrder.tripTime}. Рейс выполнен? Заказчик получит просьбу подтвердить поездку и оценить вас.</span>
+                <button type="button" disabled={busy} onClick={() => void markCompleted()}>
+                  <Check size={14} /> Да, рейс выполнен
+                </button>
+              </div>
+            )
+          ) : null}
+          {activeOrder.customerIssueAt && activeOrder.status !== "completed" && (
+            <div className="deal-paid-alert" role="alert">
+              <CircleCheck size={16} />
+              <span>Заказчик сообщил о проблеме с поездкой — прочитайте сообщение в чате и свяжитесь с ним.</span>
+            </div>
+          )}
+
+          {activeOrder.status !== "completed" && <div className="carrier-chat-status-actions">
             <button type="button" disabled={busy} onClick={() => void changeStatus("approved")}>
               <Check size={14} /> Подтвердить заявку
             </button>
@@ -739,7 +790,7 @@ export function OrdersTab({
             <button type="button" className="danger" disabled={busy} onClick={() => void changeStatus("declined")}>
               Отклонить
             </button>
-          </div>
+          </div>}
 
           {activeOrder.customerReportedPaidAt && activeOrder.status !== "paid" && (
             <div className="deal-paid-alert" role="status">

@@ -2,7 +2,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { carrierOrderMessages, carrierOrders, carrierProfiles, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
-import { customerDealsLink, dealNumber, notify, readOrderRequest, saveFiles, UploadError, withConversation } from "@/lib/order-chat";
+import { customerDealsLink, dealNumber, notify, readOrderRequest, saveFiles, tripDayReached, UploadError, withConversation } from "@/lib/order-chat";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -115,12 +115,35 @@ export async function POST(request: Request) {
       return json({ ok: true });
     }
 
+    if (action === "markCompleted") {
+      if (order.status === "completed") return json({ error: "Заказчик уже подтвердил поездку — сделка завершена." }, 409);
+      if (order.status !== "approved" && order.status !== "paid") {
+        return json({ error: "Отметить рейс выполненным можно в подтверждённой или оплаченной сделке." }, 409);
+      }
+      if (!tripDayReached(order.tripDate)) return json({ error: `Рейс можно отметить выполненным в день поездки (${order.tripDate}) или после.` }, 409);
+      if (order.carrierCompletedAt) return json({ error: "Вы уже отметили рейс. Ждём подтверждения заказчика." }, 409);
+      const now = new Date();
+      await db.update(carrierOrders).set({ carrierCompletedAt: now, updatedAt: now }).where(eq(carrierOrders.id, order.id));
+      await db.insert(carrierOrderMessages).values({
+        orderId: order.id, senderRole: "system", senderName: "TransPort",
+        body: "Перевозчик отметил рейс как выполненный. Заказчик, подтвердите, пожалуйста, что поездка состоялась.",
+      });
+      await notify(customerEmail, `Поездка ${order.origin} → ${order.destination} состоялась?`, [
+        "Здравствуйте!",
+        `${senderName} отметил рейс по заявке ${deal} (${order.tripDate}) как выполненный.`,
+        "Пожалуйста, подтвердите, что поездка состоялась, и оцените перевозчика. Если что-то пошло не так — сообщите об этом в сделке.",
+        `Открыть сделку: ${customerDealsLink()}`,
+      ]);
+      return json({ ok: true });
+    }
+
     if (action === "status") {
       const status = body.status;
       if (status !== "approved" && status !== "paid" && status !== "declined" && status !== "pending") {
         return json({ error: "Неверный статус заявки." }, 400);
       }
       if (order.status === "cancelled") return json({ error: "Заказчик отменил эту заявку." }, 409);
+      if (order.status === "completed") return json({ error: "Сделка завершена — статус больше не меняется." }, 409);
       const statusText: Record<string, string> = {
         approved: "Перевозчик подтвердил заявку.",
         paid: "Перевозчик подтвердил получение оплаты.",

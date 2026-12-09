@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   UserRound,
   X,
+  Star,
 } from "lucide-react";
 import type { PublicUser } from "@/lib/auth";
 import {
@@ -96,6 +97,8 @@ export default function Marketplace({
     );
   const [authUser, setAuthUser] = useState<PublicUser | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
+  const [attention, setAttention] = useState<{ orderId: number; carrierId: number; carrierName: string; kind: "rate" | "confirm" }[]>([]);
+  const [dismissed, setDismissed] = useState<string[]>([]);
   const [searching, setSearching] = useState(false),
     [dialog, setDialog] = useState<"support" | null>(null),
     [selected, setSelected] = useState<Carrier | null>(null),
@@ -115,6 +118,19 @@ export default function Marketplace({
       .catch(() => setAuthUser(null))
       .finally(() => setAuthChecked(true));
   }, []);
+  useEffect(() => {
+    if (authUser?.role !== "customer") return;
+    let alive = true;
+    try {
+      const saved = JSON.parse(window.localStorage.getItem("tp_attention_dismissed") || "[]");
+      if (Array.isArray(saved)) setDismissed(saved.filter((x): x is string => typeof x === "string"));
+    } catch { /* storage may be unavailable */ }
+    fetch("/api/orders?summary=1", { cache: "no-store" })
+      .then(async (r) => (r.ok ? (await r.json()).attention : []))
+      .then((list) => { if (alive && Array.isArray(list)) setAttention(list); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [authUser, view]);
   useEffect(() => {
     if (authChecked && requiresAccount(view) && !authUser) {
       window.location.replace(accountLink(view));
@@ -301,6 +317,9 @@ export default function Marketplace({
         >
           <Icon size={16} />
           <span>{mobile && v === "search" ? "Поиск" : label}</span>
+          {v === "orders" && !initialPreviewSandbox && attention.length > 0 && (
+            <small className="nav-attention">{attention.length}</small>
+          )}
           {v === "orders" && initialPreviewSandbox && !!state?.bookings.length && (
             <small>{state.bookings.length}</small>
           )}
@@ -407,6 +426,28 @@ export default function Marketplace({
         </div>
       </header>
       <main className={`container main-content view-${view}`}>
+        {view === "search" && (() => {
+          const item = attention.find((a) => !dismissed.includes(`${a.kind}-${a.orderId}`));
+          if (!item) return null;
+          return (
+            <div className="home-attention" role="status">
+              <Star size={20} fill="currentColor" />
+              <span>
+                {item.kind === "rate"
+                  ? <>Как прошла поездка с <b>{item.carrierName}</b>? Оцените перевозчика — это займёт минуту.</>
+                  : <>Поездка с <b>{item.carrierName}</b> состоялась? Подтвердите её и оцените перевозчика.</>}
+              </span>
+              <button type="button" className="deal-pay-link" onClick={() => { setAutoOpenOrderId(item.orderId); navigate("orders"); }}>
+                {item.kind === "rate" ? "Оценить" : "Подтвердить поездку"}
+              </button>
+              <button type="button" className="home-attention-close" aria-label="Скрыть напоминание" onClick={() => {
+                const next = [...dismissed, `${item.kind}-${item.orderId}`];
+                setDismissed(next);
+                try { window.localStorage.setItem("tp_attention_dismissed", JSON.stringify(next.slice(-100))); } catch { /* ignore */ }
+              }}><X size={16} /></button>
+            </div>
+          );
+        })()}
         {requiresAccount(view) && (!authChecked || !authUser) ? (
           <section className="content-panel" style={{ padding: 32, textAlign: "center" }}>Проверяем вход в аккаунт…</section>
         ) : view === "search" ? (

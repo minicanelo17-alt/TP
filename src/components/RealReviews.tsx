@@ -55,9 +55,11 @@ function StarPicker({ name, label, value, onChange, disabled }: {
   );
 }
 
-export default function RealReviews({ carrierId, onChanged }: {
+export default function RealReviews({ carrierId, onChanged, formOnly = false }: {
   carrierId: number;
   onChanged?: (summary: { rating: number; count: number }) => void;
+  /** Compact mode for the deal chat: only the rating form, without the summary and other reviews. */
+  formOnly?: boolean;
 }) {
   const [data, setData] = useState<Data | null>(null);
   const [scores, setScores] = useState<Scores>(empty);
@@ -111,13 +113,13 @@ export default function RealReviews({ carrierId, onChanged }: {
     ? criteria.reduce((sum, [key]) => sum + scores[key], 0) / criteria.length : 0;
   const returnTo = `/account?role=customer&mode=login&next=${encodeURIComponent(`/?carrier=${carrierId}&tab=reviews`)}`;
 
-  return <div className="real-reviews">
-    <div className="real-reviews-heading"><MessageSquareText size={20} /><div><h4>Оценки заказчиков</h4><small>Ставят только зарегистрированные заказчики · один отзыв на перевозчика</small></div></div>
+  return <div className={`real-reviews${formOnly ? " real-reviews-compact" : ""}`}>
+    {!formOnly && <div className="real-reviews-heading"><MessageSquareText size={20} /><div><h4>Оценки заказчиков</h4><small>Ставят только зарегистрированные заказчики · один отзыв на перевозчика</small></div></div>}
 
     {!data && !error && <p className="real-no-reviews">Загружаем отзывы…</p>}
 
     {data && <>
-      <div className="real-summary">
+      {!formOnly && <><div className="real-summary">
         <div className="real-summary-score">
           <strong>{data.count ? decimal(data.rating / 10) : "—"}</strong>
           <span className="real-summary-stars" aria-hidden="true">
@@ -132,13 +134,13 @@ export default function RealReviews({ carrierId, onChanged }: {
         </div>
       </div>
 
-      <div className="real-rating-grid">{criteria.map(([key, label]) => <div key={key}><span>{label}</span><strong><Star size={14} fill="currentColor" /> {data.count ? decimal(data.averages[key]) : "—"}</strong></div>)}</div>
+      <div className="real-rating-grid">{criteria.map(([key, label]) => <div key={key}><span>{label}</span><strong><Star size={14} fill="currentColor" /> {data.count ? decimal(data.averages[key]) : "—"}</strong></div>)}</div></>}
 
       {data.canReview ? (
         editing ? (
           <form onSubmit={submit} className="real-review-form" noValidate>
-            <h4>{mine ? "Изменить мою оценку" : "Оцените перевозчика"}</h4>
-            {data.myTripConfirmed && <p className="real-trip-note"><BadgeCheck size={15} /> У вас есть подтверждённая заявка этому перевозчику — отзыв получит отметку «Поездка через TransPort».</p>}
+            {!formOnly && <h4>{mine ? "Изменить мою оценку" : "Оцените перевозчика"}</h4>}
+            {data.myTripConfirmed && !formOnly && <p className="real-trip-note"><BadgeCheck size={15} /> Вы подтвердили поездку с этим перевозчиком — отзыв получит отметку «Поездка подтверждена».</p>}
             <div className="real-review-fields">
               {criteria.map(([key, label]) => (
                 <StarPicker key={key} name={key} label={label} value={scores[key]} disabled={busy}
@@ -176,13 +178,13 @@ export default function RealReviews({ carrierId, onChanged }: {
       {error && <p className="real-review-error" role="alert"><CircleAlert size={15} />{error}</p>}
       {message && <p className="real-review-success" role="status">{message}</p>}
 
-      {data.reviews.length ? <div className="real-review-list">{data.reviews.map((review) => (
+      {formOnly ? null : data.reviews.length ? <div className="real-review-list">{data.reviews.map((review) => (
         <article key={review.id} className={review.mine ? "mine" : ""}>
           <div><b>{review.name}{review.mine && <em> · ваш отзыв</em>}</b><time>{new Date(review.createdAt).toLocaleDateString("ru-RU")}{review.edited ? " · изменён" : ""}</time></div>
           <span className="real-review-stars">
             {[1, 2, 3, 4, 5].map((s) => <Star key={s} size={13} fill={(review.cleanliness + review.driving + review.politeness + review.punctuality) / 4 >= s - 0.25 ? "currentColor" : "none"} />)}
             <b>{decimal((review.cleanliness + review.driving + review.politeness + review.punctuality) / 4)}</b>
-            {review.tripConfirmed && <small className="real-trip-badge"><BadgeCheck size={12} /> Поездка через TransPort</small>}
+            {review.tripConfirmed && <small className="real-trip-badge"><BadgeCheck size={12} /> Поездка подтверждена</small>}
           </span>
           <ul className="real-review-scores">{criteria.map(([key, label]) => <li key={key}>{label}: <b>{review[key]}</b></li>)}</ul>
           <p>{review.comment}</p>

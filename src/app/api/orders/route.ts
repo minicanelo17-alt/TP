@@ -1,8 +1,8 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { carrierOrderMessages, carrierOrders, users } from "@/db/schema";
+import { carrierOrderMessages, carrierOrders, carrierReviews, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
-import { carrierDealsLink, dealNumber, notify, withConversation } from "@/lib/order-chat";
+import { carrierDealsLink, dealNumber, notify, tripDayReached, withConversation } from "@/lib/order-chat";
 import { getShared } from "@/lib/platform-store";
 import { hasConsent, hasPublicationConsent, recordConsent } from "@/lib/consent";
 
@@ -10,8 +10,11 @@ export const dynamic = "force-dynamic";
 const json = (body: object, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
-/** Customer's own deals with the full conversation and attached documents. */
-export async function GET() {
+/**
+ * Customer's own deals with the full conversation and attached documents.
+ * `?summary=1` returns only deals that need the customer's attention (confirm the trip, rate the carrier).
+ */
+export async function GET(request: Request) {
   const user = await getCurrentUser();
   if (!user) return json({ error: "Войдите в аккаунт заказчика." }, 401);
   if (user.role !== "customer") return json({ error: "Раздел доступен заказчикам." }, 403);
@@ -19,7 +22,25 @@ export async function GET() {
     const orders = await db.select().from(carrierOrders)
       .where(eq(carrierOrders.customerUserId, user.id))
       .orderBy(desc(carrierOrders.updatedAt)).limit(100);
-    return json({ orders: await withConversation(orders) });
+    const carrierIds = [...new Set(orders.map((o) => o.carrierId))];
+    const reviewed = new Set(carrierIds.length
+      ? (await db.select({ carrierId: carrierReviews.carrierId }).from(carrierReviews)
+        .where(and(eq(carrierReviews.customerId, user.id), inArray(carrierReviews.carrierId, carrierIds)))).map((r) => r.carrierId)
+      : []);
+    // The deal keeps offering confirmation even after a reported problem (it may be resolved later)…
+    const needsConfirm = (o: typeof orders[number]) =>
+      (o.status === "approved" || o.status === "paid") && Boolean(o.carrierCompletedAt || tripDayReached(o.tripDate));
+    type Attention = { orderId: number; carrierId: number; carrierName: string; kind: "rate" | "confirm" };
+    const attention = orders.flatMap((o): Attention[] =>
+      o.status === "completed" && !reviewed.has(o.carrierId) ? [{ orderId: o.id, carrierId: o.carrierId, carrierName: o.carrierName, kind: "rate" }]
+        // …but the home reminder is not shown while a problem is open.
+        : needsConfirm(o) && !o.customerIssueAt ? [{ orderId: o.id, carrierId: o.carrierId, carrierName: o.carrierName, kind: "confirm" }] : []);
+    if (new URL(request.url).searchParams.get("summary") === "1") return json({ attention });
+    const deals = await withConversation(orders);
+    return json({
+      orders: deals.map((d) => ({ ...d, reviewed: reviewed.has(d.carrierId), needsConfirm: needsConfirm(orders.find((o) => o.id === d.id)!) })),
+      attention,
+    });
   } catch {
     return json({ error: "Не удалось загрузить заявки." }, 500);
   }
