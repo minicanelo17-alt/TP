@@ -36,6 +36,13 @@
       "when": 1796735675984,
       "tag": "0004_curvy_doctor_octopus",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796800055069,
+      "tag": "0005_password_reset_grant",
+      "breakpoints": true
     }
   ]
 }
