@@ -2,10 +2,19 @@ import { and, count, desc, eq, gt, isNotNull, isNull, or, sql } from "drizzle-or
 import { db } from "@/db";
 import { carrierPayments, carrierProfiles, platformSettings, users } from "@/db/schema";
 
+/**
+ * Receipt (54-FZ) mode:
+ *  - "yookassa" — the shop has «Чеки от ЮKassa» or a connected online cash register: a receipt is sent with each payment;
+ *  - "off" (default) — no receipt data (self-employed: receipts are issued in «Мой налог»; or receipts are not connected yet).
+ */
+const receiptMode = () => ((process.env.YOOKASSA_RECEIPT || "off").trim().toLowerCase() === "yookassa" ? "yookassa" : "off");
+const vatCode = () => Number(process.env.YOOKASSA_VAT_CODE || "1");
+const taxSystem = () => Number(process.env.YOOKASSA_TAX_SYSTEM || "0");
+
 export const paymentConfigured = () =>
-  Boolean(process.env.YOOKASSA_SHOP_ID && process.env.YOOKASSA_SECRET_KEY &&
+  Boolean(process.env.YOOKASSA_SHOP_ID?.trim() && process.env.YOOKASSA_SECRET_KEY?.trim() &&
     /^https:\/\//.test(process.env.APP_URL || "") &&
-    /^(?:[1-9]|10)$/.test(process.env.YOOKASSA_VAT_CODE || ""));
+    (receiptMode() === "off" || (Number.isInteger(vatCode()) && vatCode() >= 1 && vatCode() <= 12)));
 
 export async function getPlatformSettings() {
   await db.insert(platformSettings).values({ id: 1 }).onConflictDoNothing();
@@ -61,13 +70,18 @@ type ProviderPayment = {
 
 async function providerRequest(path: string, init?: RequestInit): Promise<ProviderPayment> {
   if (!paymentConfigured()) throw new Error("Приём платежей пока не подключён.");
-  const basic = Buffer.from(`${process.env.YOOKASSA_SHOP_ID}:${process.env.YOOKASSA_SECRET_KEY}`).toString("base64");
+  const basic = Buffer.from(`${process.env.YOOKASSA_SHOP_ID!.trim()}:${process.env.YOOKASSA_SECRET_KEY!.trim()}`).toString("base64");
   const response = await fetch(`https://api.yookassa.ru/v3/payments${path}`, {
     ...init,
     headers: { Authorization: `Basic ${basic}`, "Content-Type": "application/json", ...init?.headers },
     cache: "no-store", signal: AbortSignal.timeout(12000),
   });
-  if (!response.ok) throw new Error("Платёжный сервис временно недоступен. Попробуйте позже.");
+  if (!response.ok) {
+    // Log the provider's reason (never the keys) so misconfiguration is visible in the app log.
+    const reason = await response.json().catch(() => null) as { code?: string; description?: string; parameter?: string } | null;
+    console.error(`[yookassa] HTTP ${response.status} ${reason?.code ?? ""} ${reason?.parameter ?? ""} ${reason?.description ?? ""}`.trim());
+    throw new Error("Платёжный сервис временно недоступен. Попробуйте позже.");
+  }
   return response.json() as Promise<ProviderPayment>;
 }
 
@@ -81,9 +95,13 @@ export async function createProviderPayment(localId: string, email: string, amou
       confirmation: { type: "redirect", return_url: `${process.env.APP_URL}/account/carrier?payment=return` },
       description: "Размещение перевозчика TransPort — 1 месяц",
       metadata: { carrierPaymentId: localId },
-      receipt: { customer: { email }, items: [{ description: "Размещение перевозчика TransPort — 1 месяц",
-        quantity: "1.00", amount: { value: amount, currency: "RUB" },
-        vat_code: Number(process.env.YOOKASSA_VAT_CODE), payment_mode: "full_payment", payment_subject: "service" }] },
+      ...(receiptMode() === "yookassa" ? { receipt: {
+        customer: { email },
+        ...(taxSystem() >= 1 && taxSystem() <= 6 ? { tax_system_code: taxSystem() } : {}),
+        items: [{ description: "Размещение перевозчика TransPort — 1 месяц",
+          quantity: "1.00", amount: { value: amount, currency: "RUB" },
+          vat_code: vatCode(), payment_mode: "full_payment", payment_subject: "service" }],
+      } } : {}),
     }),
   });
 }
