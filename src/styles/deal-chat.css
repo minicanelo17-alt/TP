@@ -62,3 +62,6 @@ a.deal-file:hover{border-color:#a6ff6b;color:#a6ff6b}
 .booking-login-gate svg{color:#a6ff6b}.booking-login-gate h3{margin:0;font-size:19px}
 .booking-login-gate p{margin:0;max-width:440px;color:#b9cfbf;font-size:13px;line-height:1.6}
 .booking-login-actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;align-items:center;margin-top:6px}
+.consent-group{display:grid;gap:9px;margin:4px 0}
+.consent-group .consent{margin:0}
+.consent a{color:#a6ff6b;text-decoration:underline;text-underline-offset:2px}
