@@ -98,6 +98,7 @@ export default function Marketplace({
   const [searching, setSearching] = useState(false),
     [dialog, setDialog] = useState<"support" | null>(null),
     [selected, setSelected] = useState<Carrier | null>(null),
+    [selectedTab, setSelectedTab] = useState<"about" | "reviews">("about"),
     [broadcastTrip, setBroadcastTrip] = useState<Trip | null>(null),
     [autoOpenOrderId, setAutoOpenOrderId] = useState<number | null>(null),
     [toast, setToast] = useState<{ message: string; error: boolean } | null>(
@@ -173,6 +174,16 @@ export default function Marketplace({
         params.get("invite");
       if (invitation) safePushHistory("/?view=carrier", true);
       setView(validView(params.get("view")));
+      // Deep link back to a carrier's reviews, e.g. after signing in to leave a rating.
+      const linkedCarrier = Number(params.get("carrier"));
+      if (Number.isSafeInteger(linkedCarrier) && linkedCarrier > 0) {
+        const found = catalog.find((item) => item.id === linkedCarrier);
+        if (found) {
+          setSelectedTab(params.get("tab") === "reviews" ? "reviews" : "about");
+          setSelected(found);
+        }
+        safePushHistory("/", true);
+      }
       (async () => {
         try {
           await refresh();
@@ -193,7 +204,7 @@ export default function Marketplace({
       })();
     }
     return () => window.removeEventListener("popstate", onPop);
-  }, [refresh, notify]);
+  }, [refresh, notify, catalog]);
 
   // Live online presence heartbeat for owner analytics
   useEffect(() => {
@@ -524,7 +535,7 @@ export default function Marketplace({
           </div>
         </div>
         <div className="container footer-base">
-          <span>© 2026 TransPort (TP) · Агрегатор заказных перевозок</span>
+          <span>© 2026 TransPort (TP) · Агрегатор заказных перевозок · Сорочинский Никита Владимирович, ИНН 760216536627</span>
           <a href="/account?role=carrier">
             Размещение перевозчиков · условия подписки
           </a>
@@ -538,7 +549,21 @@ export default function Marketplace({
           account={state?.account || null}
           saved={state?.favorites.includes(selected.id) || false}
           onSave={() => favorite(selected.id)}
-          onClose={() => setSelected(null)}
+          onClose={() => {
+            setSelected(null);
+            setSelectedTab("about");
+          }}
+          initialTab={selectedTab}
+          onReviewsChanged={(carrierId, summary) => {
+            const apply = (list: Carrier[]) =>
+              list.map((item) =>
+                item.id === carrierId
+                  ? { ...item, rating: summary.rating, reviews: summary.count }
+                  : item,
+              );
+            setAll(apply);
+            setResults(apply);
+          }}
           onBooked={async (id) => {
             await refresh();
             setAutoOpenOrderId(id);

@@ -36,6 +36,7 @@ export const passwordResetCodes = pgTable("password_reset_codes", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   codeHash: text("code_hash").notNull(),
+  resetTokenHash: text("reset_token_hash"),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   attempts: integer("attempts").notNull().default(0),
   consumedAt: timestamp("consumed_at", { withTimezone: true }),

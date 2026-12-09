@@ -1,0 +1,9 @@
+export const RESET_CODE_LENGTH = 6;
+export const RESET_CODE_MINUTES = 10;
+export const RESET_GRANT_MINUTES = 10;
+export const RESET_RESEND_SECONDS = 60;
+export const RESET_MAX_ATTEMPTS = 5;
+export const RESET_MAX_EMAILS_PER_HOUR = 3;
+export const RESET_PASSWORD_MIN_LENGTH = 12;
+export const RESET_PASSWORD_MAX_LENGTH = 128;
+export const RESET_GRANT_EXPIRED = "RESET_GRANT_EXPIRED";

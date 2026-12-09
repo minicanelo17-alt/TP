@@ -52,6 +52,8 @@ export default function CarrierDialog({
   onSave,
   onClose,
   onBooked,
+  initialTab = "about",
+  onReviewsChanged,
 }: {
   c: Carrier;
   trip: Trip;
@@ -60,9 +62,12 @@ export default function CarrierDialog({
   onSave: () => void;
   onClose: () => void;
   onBooked: (id: number) => Promise<void>;
+  initialTab?: "about" | "reviews";
+  onReviewsChanged?: (carrierId: number, summary: { rating: number; count: number }) => void;
 }) {
   const [stage, setStage] = useState<"detail" | "book">("detail");
-  const [tab, setTab] = useState("about");
+  const [tab, setTab] = useState<string>(initialTab);
+  const [ratingNow, setRatingNow] = useState({ rating: c.rating, count: c.reviews });
   const photos = c.gallery && c.gallery.length > 0 ? c.gallery : [c.image];
   const [activePhoto, setActivePhoto] = useState(photos[0] || c.image);
   const [draft, setDraft] = useState<Trip>({
@@ -175,8 +180,8 @@ export default function CarrierDialog({
             </div>
             <span className="detail-rating">
               <Star size={15} fill="currentColor" />
-              {c.rating ? ratingText(c.rating) : "Новый"}
-              <small>({c.reviews})</small>
+              {ratingNow.count ? ratingText(ratingNow.rating) : "Новый"}
+              <small>({ratingNow.count})</small>
             </span>
           </div>
           <div className="detail-facts">
@@ -259,7 +264,7 @@ export default function CarrierDialog({
               className={tab === "reviews" ? "active" : ""}
               onClick={() => setTab("reviews")}
             >
-              Отзывы <small>{c.reviews}</small>
+              Отзывы <small>{ratingNow.count}</small>
             </button>
           </div>
           {tab === "about" ? (
@@ -348,7 +353,13 @@ export default function CarrierDialog({
             </div>
           ) : (
             <div className="detail-section">
-              <RealReviews carrierId={c.id} />
+              <RealReviews
+                carrierId={c.id}
+                onChanged={(summary) => {
+                  setRatingNow(summary);
+                  onReviewsChanged?.(c.id, summary);
+                }}
+              />
             </div>
           )}
           <div className="dialog-action-bar">

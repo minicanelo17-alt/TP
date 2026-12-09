@@ -6,6 +6,7 @@ import type { PublicUser } from "@/lib/auth";
 
 const allowedReturn = () => {
   const next = new URLSearchParams(window.location.search).get("next");
+  if (next && /^\/\?carrier=\d{1,9}(&tab=reviews)?$/.test(next)) return next;
   return ["/?view=orders", "/?view=favorites", "/?view=security"].includes(next || "") ? next : null;
 };
 

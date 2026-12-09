@@ -50,6 +50,17 @@ export default function OwnerDashboard() {
   }, []);
 
   useEffect(() => { load().catch(() => setError("Не удалось загрузить кабинет.")).finally(() => setLoading(false)); }, [load]);
+
+  const dashboardReady = loggedIn && !loading && analytics !== null && pricing !== null;
+  useEffect(() => {
+    if (!dashboardReady || !window.location.hash.startsWith("#owner-")) return;
+    const section = document.getElementById(window.location.hash.slice(1));
+    if (!section) return;
+    // A direct link can load before authenticated sections have been rendered.
+    const frame = window.requestAnimationFrame(() => section.scrollIntoView({ block: "start" }));
+    return () => window.cancelAnimationFrame(frame);
+  }, [dashboardReady]);
+
   useEffect(() => {
     if (!loggedIn) return;
     const timer = window.setInterval(() => {
