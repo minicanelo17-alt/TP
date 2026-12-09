@@ -513,6 +513,7 @@ export const STATUS: Record<string, string> = {
   pending: "В работе · Чат",
   approved: "Выставлен счёт",
   paid: "Оплачено перевозчику",
+  completed: "Завершена",
   demo_paid: "Забронировано · демо",
   cancelled: "Отменена",
   declined: "Отклонена",

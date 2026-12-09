@@ -101,6 +101,10 @@ export async function withConversation(orders: OrderRow[]) {
   return orders.map((o) => ({
     ...o,
     customerReportedPaidAt: o.customerReportedPaidAt?.toISOString() ?? null,
+    carrierCompletedAt: o.carrierCompletedAt?.toISOString() ?? null,
+    completedAt: o.completedAt?.toISOString() ?? null,
+    customerIssueAt: o.customerIssueAt?.toISOString() ?? null,
+    tripDayReached: tripDayReached(o.tripDate),
     createdAt: o.createdAt.toISOString(),
     updatedAt: o.updatedAt.toISOString(),
     messages: messages.filter((m) => m.orderId === o.id).map((m) => ({
@@ -113,6 +117,17 @@ export async function withConversation(orders: OrderRow[]) {
     })),
   }));
 }
+
+/** Today in Moscow as YYYY-MM-DD: trips are scheduled in local Russian time. */
+export function todayMoscow() {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+}
+/** The trip can be confirmed from its scheduled day onwards (or when the date is not a valid YYYY-MM-DD). */
+export function tripDayReached(tripDate: string) {
+  return !/^\d{4}-\d{2}-\d{2}$/.test(tripDate) || tripDate <= todayMoscow();
+}
+export const ACTIVE_DEAL = ["approved", "paid"] as const;
+export const reviewLink = (carrierId: number) => `${siteUrl()}/?carrier=${carrierId}&tab=reviews`;
 
 export const dealNumber = (id: number) => `TP-${String(id).padStart(4, "0")}`;
 const siteUrl = () => (process.env.APP_URL || "https://transportforpassengers.ru").replace(/\/$/, "");
