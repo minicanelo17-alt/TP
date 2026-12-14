@@ -15,16 +15,120 @@ export const dynamic = "force-dynamic";
 const json = (body: object, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
+import { sql } from "drizzle-orm";
+
+let orderTablesEnsured = false;
+async function ensureOrderTables() {
+  if (orderTablesEnsured) return;
+  try {
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS carrier_orders (
+        id serial PRIMARY KEY,
+        carrier_user_id uuid,
+        carrier_id integer NOT NULL,
+        carrier_name text NOT NULL,
+        customer_user_id uuid,
+        origin text NOT NULL,
+        destination text NOT NULL,
+        trip_date text NOT NULL,
+        trip_time text DEFAULT '09:00' NOT NULL,
+        passengers integer NOT NULL,
+        contact_name text NOT NULL,
+        phone text NOT NULL,
+        email text DEFAULT '' NOT NULL,
+        organization text DEFAULT '' NOT NULL,
+        notes text DEFAULT '' NOT NULL,
+        is_children_trip boolean DEFAULT false NOT NULL,
+        status text DEFAULT 'pending' NOT NULL,
+        amount integer DEFAULT 0 NOT NULL,
+        created_at timestamp with time zone DEFAULT now() NOT NULL,
+        updated_at timestamp with time zone DEFAULT now() NOT NULL
+      );
+
+      ALTER TABLE carrier_orders ADD COLUMN IF NOT EXISTS decline_reason text;
+      ALTER TABLE carrier_orders ADD COLUMN IF NOT EXISTS cancel_reason text;
+      ALTER TABLE carrier_orders ADD COLUMN IF NOT EXISTS customer_reported_paid_at timestamp with time zone;
+      ALTER TABLE carrier_orders ADD COLUMN IF NOT EXISTS carrier_completed_at timestamp with time zone;
+      ALTER TABLE carrier_orders ADD COLUMN IF NOT EXISTS completed_at timestamp with time zone;
+      ALTER TABLE carrier_orders ADD COLUMN IF NOT EXISTS customer_issue_at timestamp with time zone;
+
+      CREATE TABLE IF NOT EXISTS carrier_order_messages (
+        id serial PRIMARY KEY,
+        order_id integer NOT NULL,
+        sender_role text NOT NULL,
+        sender_name text NOT NULL,
+        body text NOT NULL,
+        offer_amount integer,
+        offer_payment_url text,
+        offer_requisites text,
+        offer_purpose text,
+        offer_vat text,
+        attachment_name text,
+        attachment_url text,
+        attachment_mime text,
+        attachment_size integer,
+        created_at timestamp with time zone DEFAULT now() NOT NULL
+      );
+
+      ALTER TABLE carrier_order_messages ADD COLUMN IF NOT EXISTS offer_purpose text;
+      ALTER TABLE carrier_order_messages ADD COLUMN IF NOT EXISTS offer_vat text;
+      ALTER TABLE carrier_order_messages ADD COLUMN IF NOT EXISTS attachment_name text;
+      ALTER TABLE carrier_order_messages ADD COLUMN IF NOT EXISTS attachment_url text;
+      ALTER TABLE carrier_order_messages ADD COLUMN IF NOT EXISTS attachment_mime text;
+      ALTER TABLE carrier_order_messages ADD COLUMN IF NOT EXISTS attachment_size integer;
+
+      CREATE TABLE IF NOT EXISTS route_tenders (
+        id serial PRIMARY KEY,
+        customer_user_id uuid,
+        origin text NOT NULL,
+        destination text NOT NULL,
+        trip_date text NOT NULL,
+        trip_time text DEFAULT '09:00' NOT NULL,
+        passengers integer NOT NULL,
+        is_children_trip boolean DEFAULT false NOT NULL,
+        target_budget integer,
+        contact_name text NOT NULL,
+        phone text NOT NULL,
+        email text DEFAULT '' NOT NULL,
+        organization text DEFAULT '' NOT NULL,
+        notes text DEFAULT '' NOT NULL,
+        status text DEFAULT 'open' NOT NULL,
+        created_at timestamp with time zone DEFAULT now() NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS tender_offers (
+        id serial PRIMARY KEY,
+        tender_id integer NOT NULL,
+        carrier_user_id uuid NOT NULL,
+        carrier_name text NOT NULL,
+        vehicle_proposed text NOT NULL,
+        price integer NOT NULL,
+        comment text DEFAULT '' NOT NULL,
+        status text DEFAULT 'pending' NOT NULL,
+        created_at timestamp with time zone DEFAULT now() NOT NULL
+      );
+    `);
+    orderTablesEnsured = true;
+  } catch (err) {
+    console.error("[owner-orders] ensureOrderTables notice:", err);
+  }
+}
+
 export async function GET() {
   if (!(await ownerLoggedIn())) return json({ error: "Войдите как владелец." }, 401);
 
+  await ensureOrderTables();
+
   try {
     const [orders, allProfiles, tenders, offers, reviews] = await Promise.all([
-      db.select().from(carrierOrders).orderBy(desc(carrierOrders.createdAt)).limit(200),
-      db.select().from(carrierProfiles),
-      db.select().from(routeTenders).orderBy(desc(routeTenders.createdAt)).limit(100),
-      db.select().from(tenderOffers).orderBy(desc(tenderOffers.createdAt)),
-      db.select().from(carrierReviews),
+      db.select().from(carrierOrders).orderBy(desc(carrierOrders.createdAt)).limit(200).catch((e) => {
+        console.error("[owner-orders] orders query error:", e);
+        return [];
+      }),
+      db.select().from(carrierProfiles).catch(() => []),
+      db.select().from(routeTenders).orderBy(desc(routeTenders.createdAt)).limit(100).catch(() => []),
+      db.select().from(tenderOffers).orderBy(desc(tenderOffers.createdAt)).catch(() => []),
+      db.select().from(carrierReviews).catch(() => []),
     ]);
 
     const orderIds = orders.map((o) => o.id);

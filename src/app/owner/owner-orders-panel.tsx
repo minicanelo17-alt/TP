@@ -147,13 +147,18 @@ export default function OwnerOrdersPanel() {
   const [showTenders, setShowTenders] = useState(false);
 
   const load = useCallback(async () => {
+    setError("");
     try {
       const response = await fetch("/api/owner/orders", { cache: "no-store" });
-      if (!response.ok) throw new Error("Не удалось загрузить сделки.");
+      if (!response.ok) {
+        const errJson = (await response.json().catch(() => ({}))) as { error?: string };
+        throw new Error(errJson.error || `Ошибка сервера (${response.status})`);
+      }
       const json = await response.json();
       setOrders(json.orders || []);
       setTenders(json.tenders || []);
       setStats(json.stats || null);
+      setError("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Ошибка загрузки сделок.");
     } finally {

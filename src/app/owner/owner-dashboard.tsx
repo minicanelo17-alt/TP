@@ -232,24 +232,32 @@ export default function OwnerDashboard() {
               </div>
             </div>
 
-            <form onSubmit={savePricing}>
-              <div className="owner-pricing-fields-grid">
-                <label>
-                  Цена подписки, ₽ / месяц
-                  <input
-                    type="number"
-                    min="100"
-                    max="1000000"
-                    step="1"
-                    value={priceDraft}
-                    onChange={(e) => setPriceDraft(Number(e.target.value))}
-                    required
-                  />
-                </label>
+            <form onSubmit={savePricing} className="owner-pricing-form-clean">
+              <div className="pricing-settings-cards-grid">
+                {/* 1. Тариф подписки */}
+                <div className="pricing-setting-card">
+                  <span className="setting-card-label">Тариф подписки</span>
+                  <div className="setting-input-wrapper">
+                    <input
+                      type="number"
+                      min="100"
+                      max="1000000"
+                      step="1"
+                      value={priceDraft}
+                      onChange={(e) => setPriceDraft(Number(e.target.value))}
+                      required
+                    />
+                    <span className="setting-input-suffix">₽ / мес</span>
+                  </div>
+                  <span className="setting-card-hint">
+                    Базовая стоимость размещения в каталоге для перевозчиков
+                  </span>
+                </div>
 
-                <label>
-                  Срок бесплатной подписки по акции (месяцев)
-                  <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                {/* 2. Срок бесплатной акции */}
+                <div className="pricing-setting-card">
+                  <span className="setting-card-label">Срок бесплатной акции</span>
+                  <div className="setting-input-wrapper">
                     <input
                       type="number"
                       min="1"
@@ -257,60 +265,60 @@ export default function OwnerDashboard() {
                       value={promoMonthsDraft}
                       onChange={(e) => setPromoMonthsDraft(Number(e.target.value))}
                       required
-                      style={{ width: 100 }}
                     />
-                    <div className="owner-promo-quick-btns">
-                      {[1, 2, 3, 6, 12].map((m) => (
-                        <button
-                          key={m}
-                          type="button"
-                          className={promoMonthsDraft === m ? "active" : ""}
-                          onClick={() => setPromoMonthsDraft(m)}
-                        >
-                          {m} {m === 1 ? "мес" : m < 5 ? "мес" : "мес"}
-                        </button>
-                      ))}
-                    </div>
+                    <span className="setting-input-suffix">месяцев</span>
                   </div>
-                </label>
+                  <div className="setting-pills-row">
+                    {[1, 2, 3, 6, 12].map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        className={`setting-pill-btn ${promoMonthsDraft === m ? "active" : ""}`}
+                        onClick={() => setPromoMonthsDraft(m)}
+                      >
+                        {m} мес
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
-                <label>
-                  Лимит мест по акции (компаний)
+                {/* 3. Лимит мест по акции */}
+                <div className="pricing-setting-card">
+                  <span className="setting-card-label">Лимит мест по акции</span>
+                  <div className="setting-input-wrapper">
+                    <input
+                      type="number"
+                      min="1"
+                      max="5000"
+                      value={promoLimitDraft}
+                      onChange={(e) => setPromoLimitDraft(Number(e.target.value))}
+                      required
+                    />
+                    <span className="setting-input-suffix">компаний</span>
+                  </div>
+                  <span className="setting-card-hint">
+                    Занято: <b>{pricing.promotion.claimed}</b> из <b>{pricing.promotion.limit}</b> мест (осталось {pricing.promotion.remaining})
+                  </span>
+                </div>
+              </div>
+
+              <div className="pricing-promo-toggle-bar">
+                <label className="owner-promo-switch-clean">
                   <input
-                    type="number"
-                    min="1"
-                    max="5000"
-                    value={promoLimitDraft}
-                    onChange={(e) => setPromoLimitDraft(Number(e.target.value))}
-                    required
-                    style={{ width: 120 }}
+                    type="checkbox"
+                    checked={promoDraft}
+                    onChange={(e) => setPromoDraft(e.target.checked)}
                   />
+                  <span>
+                    <b>Акция бесплатного размещения включена:</b> новые перевозчики получают{" "}
+                    <b>{promoMonthsDraft} мес. бесплатно</b> при регистрации (лимит {promoLimitDraft} мест)
+                  </span>
                 </label>
+
+                <button type="submit" className="owner-pricing-save-btn" disabled={busy}>
+                  {busy ? "Сохраняем…" : "Сохранить тариф и акцию"}
+                </button>
               </div>
-
-              <label className="owner-promo-switch">
-                <input
-                  type="checkbox"
-                  checked={promoDraft}
-                  onChange={(e) => setPromoDraft(e.target.checked)}
-                />
-                <span>
-                  Акция включена: {promoMonthsDraft} мес. бесплатно первым{" "}
-                  {promoLimitDraft} компаниям (по ИНН)
-                </span>
-              </label>
-
-              <div className="owner-promo-count">
-                <strong>
-                  {pricing.promotion.claimed} из {pricing.promotion.limit}
-                </strong>{" "}
-                мест занято · осталось {pricing.promotion.remaining}. Срок начинается
-                после одобрения и публикации анкеты.
-              </div>
-
-              <button type="submit" disabled={busy}>
-                Сохранить тариф и условия акции
-              </button>
             </form>
 
             {/* Блок наделения перевозчиков бесплатной подпиской */}
