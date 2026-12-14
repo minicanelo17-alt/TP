@@ -1,4 +1,4 @@
-CREATE TABLE "mail_settings" (
+CREATE TABLE IF NOT EXISTS "mail_settings" (
 	"id" text PRIMARY KEY DEFAULT 'default' NOT NULL,
 	"provider" text DEFAULT 'smtp' NOT NULL,
 	"smtp_host" text,

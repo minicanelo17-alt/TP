@@ -1,3 +1,3 @@
-ALTER TABLE "carrier_orders" ADD COLUMN "decline_reason" text;--> statement-breakpoint
-ALTER TABLE "carrier_orders" ADD COLUMN "cancel_reason" text;--> statement-breakpoint
-ALTER TABLE "carrier_orders" ADD COLUMN "completed_at" timestamp with time zone;
+ALTER TABLE "carrier_orders" ADD COLUMN IF NOT EXISTS "decline_reason" text;--> statement-breakpoint
+ALTER TABLE "carrier_orders" ADD COLUMN IF NOT EXISTS "cancel_reason" text;--> statement-breakpoint
+ALTER TABLE "carrier_orders" ADD COLUMN IF NOT EXISTS "completed_at" timestamp with time zone;
