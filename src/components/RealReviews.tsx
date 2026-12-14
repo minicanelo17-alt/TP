@@ -119,9 +119,13 @@ function StarRatingSelector({ value, onChange, label }: StarRatingProps) {
 
 export default function RealReviews({
   carrierId,
+  formOnly = false,
+  onChanged,
   onReviewChanged,
 }: {
   carrierId: number;
+  formOnly?: boolean;
+  onChanged?: () => void;
   onReviewChanged?: () => void;
 }) {
   const [data, setData] = useState<ReviewData | null>(null);
@@ -197,6 +201,7 @@ export default function RealReviews({
       await load();
       setIsEditing(false);
       setMessage(body.message || "Спасибо! Ваш отзыв сохранён.");
+      onChanged?.();
       onReviewChanged?.();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Не удалось сохранить отзыв.");
@@ -222,6 +227,7 @@ export default function RealReviews({
       await load();
       setIsEditing(false);
       setMessage("Ваш отзыв удалён.");
+      onChanged?.();
       onReviewChanged?.();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Не удалось удалить отзыв.");
@@ -242,6 +248,146 @@ export default function RealReviews({
 
   const hasMyReview = Boolean(data?.myReview);
   const showForm = data?.canReview && (!hasMyReview || isEditing);
+
+  if (formOnly) {
+    if (loading) return <p className="real-no-reviews">Загружаем форму оценки…</p>;
+    if (!data) return null;
+    return (
+      <div className="real-reviews real-reviews-form-only">
+        {showForm ? (
+          <form className="real-review-form-box" onSubmit={handleSubmit}>
+            <div className="real-review-form-header">
+              <h4>
+                {hasMyReview
+                  ? "Редактирование вашей оценки"
+                  : "Поставить оценку перевозчику"}
+              </h4>
+              <div className="real-review-overall-live">
+                <Star size={15} fill="currentColor" />
+                <span>Общий балл: {liveAverage} из 5</span>
+              </div>
+            </div>
+
+            <div className="real-criteria-stack">
+              {CRITERIA.map((criterion) => {
+                const score = scores[criterion.key];
+                return (
+                  <div key={criterion.key} className="real-criterion-row">
+                    <div className="real-criterion-title">
+                      <span>{criterion.label}</span>
+                      <span className="real-criterion-score-label">
+                        {SCORE_LABELS[score]}
+                      </span>
+                    </div>
+                    <StarRatingSelector
+                      value={score}
+                      label={criterion.label}
+                      onChange={(newScore) =>
+                        setScores((prev) => ({ ...prev, [criterion.key]: newScore }))
+                      }
+                    />
+                  </div>
+                );
+              })}
+            </div>
+
+            <label className="real-review-textarea-label">
+              <span>Ваш комментарий (по желанию)</span>
+              <textarea
+                rows={3}
+                maxLength={2000}
+                value={comment}
+                onChange={(event) => setComment(event.target.value)}
+                placeholder="Расскажите о впечатлениях: состояние автобуса, пунктуальность, общение с водителем и соблюдение маршрута..."
+              />
+              <span className="real-review-counter">{comment.length} / 2000</span>
+            </label>
+
+            <p style={{ margin: "2px 0 0", fontSize: "11px", color: "#8aa995", lineHeight: 1.5 }}>
+              Нажимая кнопку, вы подтверждаете достоверность отзыва и даёте согласие на обработку персональных данных и публикацию отзыва в соответствии с{" "}
+              <a href="/privacy" target="_blank" rel="noopener noreferrer" style={{ color: "#a6ff6b", textDecoration: "underline" }}>
+                Политикой конфиденциальности
+              </a>.
+            </p>
+
+            <div className="real-review-form-actions">
+              <button
+                type="submit"
+                className="real-review-submit-btn"
+                disabled={busy}
+              >
+                <Star size={15} fill="currentColor" />
+                {busy
+                  ? "Сохраняем…"
+                  : hasMyReview
+                    ? "Обновить оценку"
+                    : "Опубликовать отзыв"}
+              </button>
+
+              {hasMyReview && isEditing && (
+                <button
+                  type="button"
+                  className="real-review-cancel-btn"
+                  onClick={() => {
+                    setIsEditing(false);
+                    setError("");
+                  }}
+                  disabled={busy}
+                >
+                  Отмена
+                </button>
+              )}
+
+              {hasMyReview && (
+                <button
+                  type="button"
+                  className="real-review-delete-btn"
+                  onClick={handleDelete}
+                  disabled={busy}
+                >
+                  <Trash2 size={14} /> Удалить отзыв
+                </button>
+              )}
+            </div>
+          </form>
+        ) : !data.isLoggedIn ? (
+          <div className="real-review-auth-card">
+            <div>
+              <p>
+                <b>Хотите оценить перевозчика?</b>
+              </p>
+              <p className="text-xs text-[#a3c3b2]">
+                Оценки и отзывы могут оставлять зарегистрированные заказчики
+                TransPort.
+              </p>
+            </div>
+            <a
+              href="/account?mode=login&role=customer"
+              className="real-review-auth-link"
+            >
+              <LogIn size={15} /> Войти как заказчик <ArrowRight size={14} />
+            </a>
+          </div>
+        ) : data.userRole === "carrier" ? (
+          <div className="real-review-carrier-notice">
+            Вы вошли в аккаунт перевозчика. Публиковать отзывы и оценки могут
+            только заказчики.
+          </div>
+        ) : null}
+
+        {error && (
+          <p className="real-review-error" role="alert">
+            <CircleAlert size={16} /> {error}
+          </p>
+        )}
+        {message && (
+          <p className="real-review-success" role="status">
+            <CheckCircle2 size={16} /> {message}
+          </p>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="real-reviews">

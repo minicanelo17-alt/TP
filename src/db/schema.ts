@@ -1,5 +1,6 @@
 import {
   boolean,
+  customType,
   index,
   integer,
   jsonb,
@@ -10,6 +11,12 @@ import {
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
+
+const bytea = customType<{ data: Buffer; default: false }>({
+  dataType() {
+    return "bytea";
+  },
+});
 import type { Carrier } from "@/lib/types";
 
 export const users = pgTable("users", {
@@ -36,6 +43,7 @@ export const passwordResetCodes = pgTable("password_reset_codes", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   codeHash: text("code_hash").notNull(),
+  resetTokenHash: text("reset_token_hash"),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   attempts: integer("attempts").notNull().default(0),
   consumedAt: timestamp("consumed_at", { withTimezone: true }),
@@ -163,11 +171,40 @@ export const carrierOrders = pgTable("carrier_orders", {
   status: text("status", { enum: ["pending", "approved", "paid", "completed", "cancelled", "declined"] }).notNull().default("pending"),
   declineReason: text("decline_reason"),
   cancelReason: text("cancel_reason"),
+  customerReportedPaidAt: timestamp("customer_reported_paid_at", { withTimezone: true }),
+  carrierCompletedAt: timestamp("carrier_completed_at", { withTimezone: true }),
   completedAt: timestamp("completed_at", { withTimezone: true }),
+  customerIssueAt: timestamp("customer_issue_at", { withTimezone: true }),
   amount: integer("amount").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-}, (table) => [index("carrier_orders_carrier_idx").on(table.carrierUserId, table.createdAt)]);
+}, (table) => [
+  index("carrier_orders_carrier_idx").on(table.carrierUserId, table.createdAt),
+  index("carrier_orders_customer_idx").on(table.customerUserId, table.createdAt),
+]);
+
+export const orderAttachments = pgTable("order_attachments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  orderId: integer("order_id").notNull().references(() => carrierOrders.id, { onDelete: "cascade" }),
+  messageId: integer("message_id").references(() => carrierOrderMessages.id, { onDelete: "cascade" }),
+  uploaderRole: text("uploader_role").notNull(),
+  fileName: text("file_name").notNull(),
+  mimeType: text("mime_type").notNull(),
+  sizeBytes: integer("size_bytes").notNull(),
+  data: bytea("data").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index("order_attachments_order_idx").on(table.orderId, table.createdAt)]);
+
+export const userConsents = pgTable("user_consents", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  email: text("email"),
+  documents: jsonb("documents").$type<string[]>().notNull(),
+  version: text("version").notNull(),
+  context: text("context").notNull(),
+  userAgent: text("user_agent"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index("user_consents_user_idx").on(table.userId, table.createdAt)]);
 
 export const carrierOrderMessages = pgTable("carrier_order_messages", {
   id: serial("id").primaryKey(),
