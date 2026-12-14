@@ -71,6 +71,13 @@
       "when": 1797231598007,
       "tag": "0009_tearful_ghost_rider",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797234397183,
+      "tag": "0010_shallow_shen",
+      "breakpoints": true
     }
   ]
 }
