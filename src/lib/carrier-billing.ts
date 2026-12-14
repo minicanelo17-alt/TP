@@ -2,19 +2,10 @@ import { and, count, desc, eq, gt, isNotNull, isNull, or, sql } from "drizzle-or
 import { db } from "@/db";
 import { carrierPayments, carrierProfiles, platformSettings, users } from "@/db/schema";
 
-/**
- * Receipt (54-FZ) mode:
- *  - "yookassa" — the shop has «Чеки от ЮKassa» or a connected online cash register: a receipt is sent with each payment;
- *  - "off" (default) — no receipt data (self-employed: receipts are issued in «Мой налог»; or receipts are not connected yet).
- */
-const receiptMode = () => ((process.env.YOOKASSA_RECEIPT || "off").trim().toLowerCase() === "yookassa" ? "yookassa" : "off");
-const vatCode = () => Number(process.env.YOOKASSA_VAT_CODE || "1");
-const taxSystem = () => Number(process.env.YOOKASSA_TAX_SYSTEM || "0");
-
 export const paymentConfigured = () =>
-  Boolean(process.env.YOOKASSA_SHOP_ID?.trim() && process.env.YOOKASSA_SECRET_KEY?.trim() &&
+  Boolean(process.env.YOOKASSA_SHOP_ID && process.env.YOOKASSA_SECRET_KEY &&
     /^https:\/\//.test(process.env.APP_URL || "") &&
-    (receiptMode() === "off" || (Number.isInteger(vatCode()) && vatCode() >= 1 && vatCode() <= 12)));
+    /^(?:[1-9]|10)$/.test(process.env.YOOKASSA_VAT_CODE || ""));
 
 export async function getPlatformSettings() {
   await db.insert(platformSettings).values({ id: 1 }).onConflictDoNothing();
@@ -70,18 +61,13 @@ type ProviderPayment = {
 
 async function providerRequest(path: string, init?: RequestInit): Promise<ProviderPayment> {
   if (!paymentConfigured()) throw new Error("Приём платежей пока не подключён.");
-  const basic = Buffer.from(`${process.env.YOOKASSA_SHOP_ID!.trim()}:${process.env.YOOKASSA_SECRET_KEY!.trim()}`).toString("base64");
+  const basic = Buffer.from(`${process.env.YOOKASSA_SHOP_ID}:${process.env.YOOKASSA_SECRET_KEY}`).toString("base64");
   const response = await fetch(`https://api.yookassa.ru/v3/payments${path}`, {
     ...init,
     headers: { Authorization: `Basic ${basic}`, "Content-Type": "application/json", ...init?.headers },
     cache: "no-store", signal: AbortSignal.timeout(12000),
   });
-  if (!response.ok) {
-    // Log the provider's reason (never the keys) so misconfiguration is visible in the app log.
-    const reason = await response.json().catch(() => null) as { code?: string; description?: string; parameter?: string } | null;
-    console.error(`[yookassa] HTTP ${response.status} ${reason?.code ?? ""} ${reason?.parameter ?? ""} ${reason?.description ?? ""}`.trim());
-    throw new Error("Платёжный сервис временно недоступен. Попробуйте позже.");
-  }
+  if (!response.ok) throw new Error("Платёжный сервис временно недоступен. Попробуйте позже.");
   return response.json() as Promise<ProviderPayment>;
 }
 
@@ -95,13 +81,9 @@ export async function createProviderPayment(localId: string, email: string, amou
       confirmation: { type: "redirect", return_url: `${process.env.APP_URL}/account/carrier?payment=return` },
       description: "Размещение перевозчика TransPort — 1 месяц",
       metadata: { carrierPaymentId: localId },
-      ...(receiptMode() === "yookassa" ? { receipt: {
-        customer: { email },
-        ...(taxSystem() >= 1 && taxSystem() <= 6 ? { tax_system_code: taxSystem() } : {}),
-        items: [{ description: "Размещение перевозчика TransPort — 1 месяц",
-          quantity: "1.00", amount: { value: amount, currency: "RUB" },
-          vat_code: vatCode(), payment_mode: "full_payment", payment_subject: "service" }],
-      } } : {}),
+      receipt: { customer: { email }, items: [{ description: "Размещение перевозчика TransPort — 1 месяц",
+        quantity: "1.00", amount: { value: amount, currency: "RUB" },
+        vat_code: Number(process.env.YOOKASSA_VAT_CODE), payment_mode: "full_payment", payment_subject: "service" }] },
     }),
   });
 }
@@ -120,12 +102,114 @@ export async function paidEntitlement(userId: string) {
   return row || null;
 }
 
-function subscriptionEnd(startsAt: Date, months: number) {
+export function subscriptionEnd(startsAt: Date, months: number) {
   const target = new Date(Date.UTC(startsAt.getUTCFullYear(), startsAt.getUTCMonth() + months, 1));
   const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
   const result = new Date(startsAt);
   result.setUTCFullYear(target.getUTCFullYear(), target.getUTCMonth(), Math.min(startsAt.getUTCDate(), lastDay));
   return result;
+}
+
+/** Владелец наделяет конкретного перевозчика бесплатной подпиской на выбранное число месяцев */
+export async function grantFreeSubscription(userId: string, months: number, note?: string) {
+  if (!Number.isInteger(months) || months < 1 || months > 60) {
+    throw new Error("Срок подписки должен составлять от 1 до 60 месяцев.");
+  }
+  const [carrierUser] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+  if (!carrierUser || carrierUser.role !== "carrier") {
+    throw new Error("Перевозчик не найден.");
+  }
+
+  // Если уже есть активная подписка — продлеваем с даты её окончания, иначе — с текущего момента
+  const active = await paidEntitlement(userId);
+  const now = new Date();
+  const baseStart = active?.periodEndsAt && active.periodEndsAt > now ? active.periodEndsAt : now;
+  const startsAt = active?.periodStartsAt || now;
+  const endsAt = subscriptionEnd(baseStart, months);
+
+  const [created] = await db
+    .insert(carrierPayments)
+    .values({
+      userId,
+      source: "promo",
+      status: "succeeded",
+      periodMonths: months,
+      amountKopecks: 0,
+      paidAt: now,
+      periodStartsAt: startsAt,
+      periodEndsAt: endsAt,
+    })
+    .returning();
+
+  return {
+    ok: true,
+    paymentId: created.id,
+    periodStartsAt: startsAt.toISOString(),
+    periodEndsAt: endsAt.toISOString(),
+    months,
+  };
+}
+
+/** Аннулирование активной подписки перевозчика владельцем */
+export async function revokeCarrierSubscription(userId: string) {
+  const now = new Date();
+  await db
+    .update(carrierPayments)
+    .set({ periodEndsAt: now, status: "canceled" })
+    .where(and(eq(carrierPayments.userId, userId), eq(carrierPayments.status, "succeeded")));
+  return { ok: true };
+}
+
+/** Полный список перевозчиков с информацией об их подписке для кабинета владельца */
+export async function listCarriersWithSubscriptions() {
+  const [carrierUsers, profiles, payments] = await Promise.all([
+    db
+      .select({
+        id: users.id,
+        name: users.name,
+        email: users.email,
+        companyName: users.companyName,
+        inn: users.inn,
+        phone: users.phone,
+        createdAt: users.createdAt,
+      })
+      .from(users)
+      .where(eq(users.role, "carrier"))
+      .orderBy(desc(users.createdAt)),
+    db.select().from(carrierProfiles),
+    db
+      .select()
+      .from(carrierPayments)
+      .where(eq(carrierPayments.status, "succeeded"))
+      .orderBy(desc(carrierPayments.paidAt)),
+  ]);
+
+  const now = new Date();
+
+  return carrierUsers.map((u) => {
+    const profile = profiles.find((p) => p.userId === u.id);
+    const userPayments = payments.filter((p) => p.userId === u.id);
+    const active = userPayments.find((p) => !p.periodEndsAt || p.periodEndsAt > now);
+    const endsAt = active?.periodEndsAt || null;
+    const daysLeft = endsAt
+      ? Math.max(0, Math.ceil((endsAt.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)))
+      : 0;
+
+    return {
+      userId: u.id,
+      companyName: profile?.companyName || u.companyName || u.name,
+      inn: profile?.inn || u.inn || "—",
+      phone: profile?.phone || u.phone || "—",
+      email: u.email,
+      registeredAt: u.createdAt.toISOString(),
+      profileStatus: profile?.status || "no_profile",
+      hasActiveSubscription: Boolean(active),
+      subscriptionSource: active?.source || null,
+      periodStartsAt: active?.periodStartsAt?.toISOString() || null,
+      periodEndsAt: endsAt ? endsAt.toISOString() : null,
+      daysLeft,
+    };
+  });
 }
 
 /** Re-query the processor: never trust a client redirect or an unsigned webhook body. */

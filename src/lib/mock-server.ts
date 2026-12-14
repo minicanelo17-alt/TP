@@ -115,7 +115,7 @@ function seed(): DB {
     ads: DEFAULT_ADS.map((a, i) => ({ ...a, id: i + 1, active: true, views: 120 + i * 37, clicks: 9 + i * 3 })),
     tickets: [], reviews: [],
     billing: {
-      recipientName: "ИП Владелец Площадки", inn: "780000000000", kpp: "", bankName: "АО «ТБанк»",
+      recipientName: "ИП Сорочинский Никита Владимирович", inn: "760216536627", kpp: "", bankName: "АО «ТБанк»",
       bik: "044525974", settlementAccount: "40802810000000000000", correspondentAccount: "30101810145250000974",
       subscriptionPrice: SUBSCRIPTION_PRICE, heroTagline: DEFAULT_HERO_TAGLINE, onlinePaymentReady: false,
     },
@@ -329,6 +329,13 @@ function run(role: Role, b: Body): Record<string, unknown> {
     case "decline": { const bk = findBooking(b.id); bk.status = "rejected"; bk.messages?.push(sysMsg("Перевозчик отклонил заявку.")); return { ok: true }; }
     case "cancel": { const bk = findBooking(b.id); bk.status = "canceled"; bk.messages?.push(sysMsg("Заявка отменена заказчиком.")); return { ok: true }; }
     case "pay": case "confirmDirectPayment": { const bk = findBooking(b.id); bk.status = "paid"; bk.messages?.push(sysMsg("Оплата подтверждена. Поездка закреплена за перевозчиком.")); return { ok: true }; }
+    case "completeTrip": case "confirmTripCompleted": {
+      const bk = findBooking(b.id);
+      bk.status = "completed";
+      const who = b.byCarrier ? "Перевозчик" : "Заказчик";
+      bk.messages?.push(sysMsg(`${who} подтвердил(а) успешное завершение поездки. Рейс выполнен, сделка закрыта!`));
+      return { ok: true };
+    }
     case "updateGaiStatus": { const bk = findBooking(b.id); bk.gaiStatus = str(b.status || b.gaiStatus) || "registered"; bk.gaiRegNumber = str(b.regNumber || b.gaiRegNumber) || bk.gaiRegNumber; bk.messages?.push(sysMsg(`Статус уведомления ГАИ обновлён${bk.gaiRegNumber ? `: № ${bk.gaiRegNumber}` : ""}.`)); return { ok: true }; }
     case "sendChatMessage": {
       const bk = findBooking(b.id);
