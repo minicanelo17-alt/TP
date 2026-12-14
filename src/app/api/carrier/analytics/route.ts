@@ -10,6 +10,8 @@ import {
 import { getCurrentUser } from "@/lib/auth";
 import { getShared } from "@/lib/platform-store";
 
+import { sql } from "drizzle-orm";
+
 export const dynamic = "force-dynamic";
 const json = (body: object, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -17,23 +19,55 @@ const json = (body: object, status = 200) =>
 const dateKey = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
+async function ensureEventsTable() {
+  try {
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS carrier_activity_events (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        carrier_id integer NOT NULL,
+        carrier_user_id uuid,
+        event_type text NOT NULL,
+        source text DEFAULT 'catalog',
+        device text DEFAULT 'desktop',
+        created_at timestamp with time zone DEFAULT now() NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS carrier_activity_carrier_created_idx ON carrier_activity_events (carrier_id, created_at);
+      CREATE INDEX IF NOT EXISTS carrier_activity_user_created_idx ON carrier_activity_events (carrier_user_id, created_at);
+    `);
+  } catch (e) {
+    console.error("[carrier-analytics] ensureEventsTable notice:", e);
+  }
+}
+
 export async function GET() {
   const user = await getCurrentUser();
   if (!user || user.role !== "carrier") {
     return json({ error: "Войдите как перевозчик." }, 403);
   }
 
+  await ensureEventsTable();
+
   try {
-    const [shared, profile, orders, reviews] = await Promise.all([
-      getShared(),
-      db.select().from(carrierProfiles).where(eq(carrierProfiles.userId, user.id)).limit(1),
-      db
-        .select()
+    const [shared, profile] = await Promise.all([
+      getShared().catch(() => ({ carriers: [] })),
+      db.select().from(carrierProfiles).where(eq(carrierProfiles.userId, user.id)).limit(1).catch(() => []),
+    ]);
+
+    let orders: { id: number; status: string; createdAt: Date }[] = [];
+    try {
+      orders = await db
+        .select({
+          id: carrierOrders.id,
+          status: carrierOrders.status,
+          createdAt: carrierOrders.createdAt,
+        })
         .from(carrierOrders)
         .where(eq(carrierOrders.carrierUserId, user.id))
-        .orderBy(desc(carrierOrders.createdAt)),
-      db.select().from(carrierReviews),
-    ]);
+        .orderBy(desc(carrierOrders.createdAt));
+    } catch (err) {
+      console.error("[carrier-analytics] orders query notice:", err);
+      orders = [];
+    }
 
     // Find matched carrier card in shared/catalog
     const matchedCard = shared.carriers.find(
@@ -53,12 +87,18 @@ export async function GET() {
         )
       : eq(carrierActivityEvents.carrierUserId, user.id);
 
-    const rawEvents = await db
-      .select()
-      .from(carrierActivityEvents)
-      .where(and(eventsCondition, gte(carrierActivityEvents.createdAt, thirtyDaysAgo)))
-      .orderBy(desc(carrierActivityEvents.createdAt))
-      .limit(1000);
+    let rawEvents: typeof carrierActivityEvents.$inferSelect[] = [];
+    try {
+      rawEvents = await db
+        .select()
+        .from(carrierActivityEvents)
+        .where(and(eventsCondition, gte(carrierActivityEvents.createdAt, thirtyDaysAgo)))
+        .orderBy(desc(carrierActivityEvents.createdAt))
+        .limit(1000);
+    } catch (err) {
+      console.error("[carrier-analytics] events query notice:", err);
+      rawEvents = [];
+    }
 
     const impressions = rawEvents.filter((e) => e.eventType === "impression").length;
     const cardViews = rawEvents.filter((e) => e.eventType === "card_view").length;

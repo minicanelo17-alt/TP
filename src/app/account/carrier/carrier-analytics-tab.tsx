@@ -65,14 +65,23 @@ export function CarrierAnalyticsTab({
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
 
+  const [loadError, setLoadError] = useState("");
+
   const load = useCallback(async () => {
     setBusy(true);
+    setLoadError("");
     try {
       const response = await fetch("/api/carrier/analytics", { cache: "no-store" });
-      if (!response.ok) throw new Error("Не удалось загрузить аналитику.");
-      setData(await response.json());
+      if (!response.ok) {
+        const errPayload = (await response.json().catch(() => ({}))) as { error?: string };
+        throw new Error(errPayload.error || `Ошибка сервера (${response.status})`);
+      }
+      const result = await response.json();
+      setData(result);
     } catch (cause) {
-      onNotify(cause instanceof Error ? cause.message : "Ошибка загрузки аналитики.", true);
+      const msg = cause instanceof Error ? cause.message : "Ошибка загрузки аналитики.";
+      setLoadError(msg);
+      onNotify(msg, true);
     } finally {
       setLoading(false);
       setBusy(false);
@@ -90,9 +99,16 @@ export function CarrierAnalyticsTab({
   if (!data) {
     return (
       <div className="carrier-panel carrier-empty-box">
-        <p>Не удалось получить данные аналитики. Попробуйте обновить страницу.</p>
-        <button type="button" className="btn btn-secondary" onClick={load}>
-          Повторить
+        <p>
+          {loadError || "Не удалось получить данные аналитики."} Нажмите «Повторить» или обновите страницу.
+        </p>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={load}
+          disabled={busy}
+        >
+          {busy ? "Загружаем…" : "Повторить"}
         </button>
       </div>
     );

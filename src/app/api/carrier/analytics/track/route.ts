@@ -1,6 +1,29 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { carrierActivityEvents, catalogEntries } from "@/db/schema";
+
+let tableEnsured = false;
+async function ensureEventsTable() {
+  if (tableEnsured) return;
+  try {
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS carrier_activity_events (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        carrier_id integer NOT NULL,
+        carrier_user_id uuid,
+        event_type text NOT NULL,
+        source text DEFAULT 'catalog',
+        device text DEFAULT 'desktop',
+        created_at timestamp with time zone DEFAULT now() NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS carrier_activity_carrier_created_idx ON carrier_activity_events (carrier_id, created_at);
+      CREATE INDEX IF NOT EXISTS carrier_activity_user_created_idx ON carrier_activity_events (carrier_user_id, created_at);
+    `);
+    tableEnsured = true;
+  } catch {
+    // ignore
+  }
+}
 
 export const dynamic = "force-dynamic";
 const json = (body: object, status = 200) =>
@@ -15,6 +38,7 @@ const VALID_EVENTS = new Set([
 ]);
 
 export async function POST(request: Request) {
+  await ensureEventsTable();
   try {
     const body = (await request.json()) as Record<string, unknown>;
     const carrierId = Number(body.carrierId);
