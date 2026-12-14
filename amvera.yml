@@ -11,5 +11,5 @@ build:
     ".next": /
 
 run:
-  command: sh -c 'npx drizzle-kit migrate --config=drizzle.production.config.ts && npm run start'
+  command: sh -c 'node scripts/migrate.mjs && npm run start'
   containerPort: 3000
