@@ -1,30 +1,69 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ArrowRight,
   Baby,
   BusFront,
   CalendarDays,
   Check,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   CircleAlert,
   CircleCheck,
   Clock3,
+  Copy,
   CreditCard,
+  Download,
+  ExternalLink,
+  FileCheck,
+  FileSpreadsheet,
+  FileText,
   Megaphone,
   MessageSquareText,
+  Paperclip,
   Phone,
+  Printer,
+  Receipt,
   RefreshCw,
   Send,
   Sparkles,
+  Upload,
   UsersRound,
+  X,
 } from "lucide-react";
+import { CarrierInvoiceModal } from "./carrier-invoice-modal";
+
+function fileBadgeClass(name?: string | null) {
+  if (!name) return "badge-other";
+  const ext = name.toLowerCase().split(".").pop();
+  if (ext === "pdf") return "badge-pdf";
+  if (ext === "doc" || ext === "docx") return "badge-doc";
+  if (ext === "xls" || ext === "xlsx") return "badge-xls";
+  if (["png", "jpg", "jpeg", "webp"].includes(ext || "")) return "badge-img";
+  return "badge-other";
+}
+
+function fileBadgeLabel(name?: string | null) {
+  if (!name) return "ФАЙЛ";
+  const ext = name.toLowerCase().split(".").pop();
+  if (ext === "pdf") return "PDF";
+  if (ext === "doc" || ext === "docx") return "WORD";
+  if (ext === "xls" || ext === "xlsx") return "EXCEL";
+  if (["png", "jpg", "jpeg", "webp"].includes(ext || "")) return "СКАН";
+  return ext?.toUpperCase() || "ФАЙЛ";
+}
+
+function formatFileSize(bytes?: number | null) {
+  if (!bytes) return "";
+  if (bytes < 1024) return `${bytes} Б`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} КБ`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} МБ`;
+}
 import type { PublicUser } from "@/lib/auth";
 import { STATUS, dateText, money, normalizeCityKey } from "@/lib/types";
 import { Button, Field, Modal, Notice } from "@/components/ui";
-import { AttachmentList, FilePicker, PickedFiles } from "@/components/DealFiles";
 import type {
   CarrierOrderItem,
   OnboardingData,
@@ -257,7 +296,7 @@ export function SubscriptionTab({
                 </div>
               )}
               {data.configured ? (
-                <><Button
+                <Button
                   type="button"
                   busy={busy}
                   onClick={() => void onCall("/api/carrier/payment")}
@@ -265,9 +304,6 @@ export function SubscriptionTab({
                   Оплатить {money(data.priceRub)} через ЮKassa
                   <ArrowRight size={15} />
                 </Button>
-                <p style={{ margin: "8px 0 0", fontSize: 12, color: "#9fb9a6" }}>
-                  Оплачивая, вы принимаете условия <a href="/offer" target="_blank" rel="noopener" style={{ color: "#a6ff6b", textDecoration: "underline" }}>оферты</a>. Срок размещения начнётся после проверки и публикации карточки.
-                </p></>
               ) : (
                 <div className="carrier-alert">
                   <CircleAlert size={16} /> Онлайн-оплата ЮKassa подключается владельцем площадки.
@@ -570,9 +606,19 @@ export function OrdersTab({
   const [replyText, setReplyText] = useState("");
   const [showOffer, setShowOffer] = useState(false);
   const [offerAmount, setOfferAmount] = useState("");
+  const [offerVat, setOfferVat] = useState("Без НДС");
   const [offerUrl, setOfferUrl] = useState("");
   const [offerReq, setOfferReq] = useState("");
-  const [files, setFiles] = useState<File[]>([]);
+  const [offerPurpose, setOfferPurpose] = useState("");
+  const [attachedFile, setAttachedFile] = useState<{
+    name: string;
+    url: string;
+    mime: string;
+    size: number;
+  } | null>(null);
+  const [invoiceModalOpen, setInvoiceModalOpen] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -596,12 +642,69 @@ export function OrdersTab({
 
   const activeOrder = orders.find((o) => o.id === activeId) || null;
 
+  const buildAutoPurpose = useCallback((order: CarrierOrderItem, vatText: string) => {
+    return `Оплата заказной перевозки по маршруту ${order.origin} — ${order.destination} (${order.passengers} пасс., дата ${order.tripDate}) по счёту № TP-${String(order.id).padStart(4, "0")}. ${vatText}.`;
+  }, []);
+
   const openOfferComposer = () => {
     if (!activeOrder) return;
     setOfferAmount(String(activeOrder.amount || data.vehicles[0]?.pricePerDay || 35000));
     setOfferUrl(data.profile?.directPaymentUrl || "");
-    setOfferReq(data.profile?.paymentRequisites || "");
+    const profileReq = data.profile?.paymentRequisites || (data.profile ? [
+      data.profile.companyName,
+      `ИНН: ${data.profile.inn}`,
+      data.profile.ogrn ? `ОГРН: ${data.profile.ogrn}` : "",
+      data.profile.paymentTerms || "",
+    ].filter(Boolean).join(", ") : "");
+    setOfferReq(profileReq);
+    setOfferVat("Без НДС");
+    setOfferPurpose(buildAutoPurpose(activeOrder, "Без НДС"));
     setShowOffer((v) => !v);
+  };
+
+  const fillFromProfile = () => {
+    if (!activeOrder) return;
+    const profileReq = data.profile?.paymentRequisites || (data.profile ? [
+      data.profile.companyName,
+      `ИНН: ${data.profile.inn}`,
+      data.profile.ogrn ? `ОГРН: ${data.profile.ogrn}` : "",
+      data.profile.paymentTerms || "",
+    ].filter(Boolean).join(", ") : "");
+    setOfferReq(profileReq);
+    if (data.profile?.directPaymentUrl) setOfferUrl(data.profile.directPaymentUrl);
+    setOfferPurpose(buildAutoPurpose(activeOrder, offerVat));
+    onNotify("Реквизиты и назначение платежа заполнены из профиля компании.");
+  };
+
+  const copyText = async (text: string, id: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 2000);
+      onNotify("Скопировано в буфер обмена");
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleFileAttach = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      onNotify("Файл слишком большой. Максимальный размер — 10 МБ.", true);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setAttachedFile({
+        name: file.name,
+        url: String(reader.result),
+        mime: file.type || "application/octet-stream",
+        size: file.size,
+      });
+      onNotify(`Файл «${file.name}» прикреплён к счёту.`);
+    };
+    reader.readAsDataURL(file);
   };
 
   async function sendReply(event: FormEvent) {
@@ -609,26 +712,31 @@ export function OrdersTab({
     if (!activeOrder) return;
     setBusy(true);
     try {
-      const form = new FormData();
-      form.set("orderId", String(activeOrder.id));
-      form.set("action", "message");
-      form.set("body", replyText.trim());
-      if (showOffer) {
-        form.set("offerAmount", offerAmount.trim());
-        form.set("offerPaymentUrl", offerUrl.trim());
-        form.set("offerRequisites", offerReq.trim());
-      }
-      files.forEach((file) => form.append("files", file));
-      const response = await fetch("/api/carrier/orders", { method: "POST", body: form });
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        throw new Error(body.error || (response.status === 413 ? "Файлы слишком большие для отправки. Отправьте их по одному." : "Не удалось отправить сообщение."));
-      }
+      const response = await fetch("/api/carrier/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderId: activeOrder.id,
+          action: "message",
+          body: replyText.trim(),
+          offerAmount: showOffer && offerAmount ? Number(offerAmount) : null,
+          offerPaymentUrl: showOffer ? offerUrl.trim() : null,
+          offerRequisites: showOffer ? offerReq.trim() : null,
+          offerPurpose: showOffer ? offerPurpose.trim() : null,
+          offerVat: showOffer ? offerVat : null,
+          attachmentName: attachedFile?.name ?? null,
+          attachmentUrl: attachedFile?.url ?? null,
+          attachmentMime: attachedFile?.mime ?? null,
+          attachmentSize: attachedFile?.size ?? null,
+        }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || "Не удалось отправить сообщение.");
       setReplyText("");
-      setFiles([]);
+      setAttachedFile(null);
       setShowOffer(false);
       await load();
-      onNotify(showOffer ? "Счёт отправлен заказчику — он получит письмо со ссылкой на сделку." : "Сообщение отправлено.");
+      onNotify(showOffer ? "Счёт, реквизиты и документы отправлены в чат сделки!" : "Сообщение отправлено.");
     } catch (cause) {
       onNotify(cause instanceof Error ? cause.message : "Ошибка отправки.", true);
     } finally {
@@ -636,27 +744,7 @@ export function OrdersTab({
     }
   }
 
-  async function markCompleted() {
-    if (!activeOrder) return;
-    setBusy(true);
-    try {
-      const response = await fetch("/api/carrier/orders", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderId: activeOrder.id, action: "markCompleted" }),
-      });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error || "Не удалось отметить рейс.");
-      await load();
-      onNotify("Отлично! Заказчик получил письмо с просьбой подтвердить поездку и оценить вас.");
-    } catch (cause) {
-      onNotify(cause instanceof Error ? cause.message : "Ошибка.", true);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function changeStatus(status: "approved" | "paid" | "declined") {
+  async function changeStatus(status: "approved" | "paid" | "completed" | "declined") {
     if (!activeOrder) return;
     setBusy(true);
     try {
@@ -668,7 +756,11 @@ export function OrdersTab({
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || "Не удалось обновить статус.");
       await load();
-      onNotify("Статус заявки обновлён.");
+      onNotify(
+        status === "completed"
+          ? "Поездка успешно завершена. Заказчик приглашён оставить отзыв!"
+          : "Статус заявки обновлён.",
+      );
     } catch (cause) {
       onNotify(cause instanceof Error ? cause.message : "Ошибка обновления.", true);
     } finally {
@@ -702,7 +794,6 @@ export function OrdersTab({
             onClick={() => {
               setActiveId(o.id);
               setShowOffer(false);
-              setFiles([]);
             }}
           >
             <div className="carrier-inbox-top">
@@ -752,62 +843,63 @@ export function OrdersTab({
             </div>
           </div>
 
-          {activeOrder.status === "completed" ? (
-            <div className="carrier-complete-banner done" role="status">
-              <CircleCheck size={16} />
-              <span>
-                Заказчик подтвердил, что поездка состоялась
-                {activeOrder.completedAt ? ` (${new Date(activeOrder.completedAt).toLocaleDateString("ru-RU")})` : ""}. Сделка завершена — заказчику предложено оценить вашу компанию.
-              </span>
-            </div>
-          ) : (activeOrder.status === "approved" || activeOrder.status === "paid") && activeOrder.tripDayReached ? (
-            activeOrder.carrierCompletedAt ? (
-              <div className="carrier-complete-banner" role="status">
-                <Clock3 size={16} />
-                <span>Вы отметили рейс выполненным. Ждём, когда заказчик подтвердит поездку.</span>
-              </div>
-            ) : (
-              <div className="carrier-complete-banner" role="status">
-                <CalendarDays size={16} />
-                <span>Поездка {activeOrder.tripDate} в {activeOrder.tripTime}. Рейс выполнен? Заказчик получит просьбу подтвердить поездку и оценить вас.</span>
-                <button type="button" disabled={busy} onClick={() => void markCompleted()}>
-                  <Check size={14} /> Да, рейс выполнен
-                </button>
-              </div>
-            )
-          ) : null}
-          {activeOrder.customerIssueAt && activeOrder.status !== "completed" && (
-            <div className="deal-paid-alert" role="alert">
-              <CircleCheck size={16} />
-              <span>Заказчик сообщил о проблеме с поездкой — прочитайте сообщение в чате и свяжитесь с ним.</span>
-            </div>
-          )}
-
-          {activeOrder.status !== "completed" && <div className="carrier-chat-status-actions">
-            <button type="button" disabled={busy} onClick={() => void changeStatus("approved")}>
+          <div className="carrier-chat-status-actions">
+            <button
+              type="button"
+              disabled={busy || activeOrder.status === "approved" || activeOrder.status === "completed"}
+              onClick={() => void changeStatus("approved")}
+            >
               <Check size={14} /> Подтвердить заявку
             </button>
-            <button type="button" disabled={busy} onClick={() => void changeStatus("paid")}>
+            <button
+              type="button"
+              disabled={busy || activeOrder.status === "paid" || activeOrder.status === "completed"}
+              onClick={() => void changeStatus("paid")}
+            >
               <CircleCheck size={14} /> Отметить оплаченной
             </button>
-            <button type="button" className="danger" disabled={busy} onClick={() => void changeStatus("declined")}>
+            <button
+              type="button"
+              className="carrier-status-btn-complete"
+              disabled={busy || activeOrder.status === "completed"}
+              onClick={() => void changeStatus("completed")}
+              title="Завершить поездку и отправить заказчику запрос отзыва"
+            >
+              <CheckCircle2 size={14} /> Завершить поездку
+            </button>
+            <button
+              type="button"
+              className="danger"
+              disabled={busy || activeOrder.status === "declined" || activeOrder.status === "completed"}
+              onClick={() => void changeStatus("declined")}
+            >
               Отклонить
             </button>
-          </div>}
+          </div>
 
-          {activeOrder.customerReportedPaidAt && activeOrder.status !== "paid" && (
-            <div className="deal-paid-alert" role="status">
-              <CircleCheck size={16} />
+          {activeOrder.status === "completed" ? (
+            <div className="carrier-trip-completed-badge">
+              <CheckCircle2 size={16} />
               <span>
-                Заказчик сообщил об оплате{" "}
-                {new Date(activeOrder.customerReportedPaidAt).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short" })}.
-                Проверьте поступление на счёт и нажмите «Отметить оплаченной».
+                <b>Поездка успешно завершена.</b> Сделка закрыта. Заказчику отправлено уведомление для подтверждения и оценки качества обслуживания.
               </span>
             </div>
-          )}
-          {activeOrder.status === "cancelled" && (
-            <div className="deal-paid-alert" role="status"><CircleCheck size={16} /><span>Заказчик отменил эту заявку.</span></div>
-          )}
+          ) : (activeOrder.status === "paid" || activeOrder.status === "approved") ? (
+            <div className="carrier-trip-complete-prompt">
+              <div className="carrier-trip-prompt-text">
+                <strong>Пассажиры доставлены?</strong>
+                <span>Если рейс состоялся, завершите поездку — заказчик получит подтверждение и форму оценки вашей компании.</span>
+              </div>
+              <button
+                type="button"
+                className="btn-complete-trip"
+                disabled={busy}
+                onClick={() => void changeStatus("completed")}
+              >
+                <CheckCircle2 size={14} /> Поездка завершилась
+              </button>
+            </div>
+          ) : null}
 
           <div className="carrier-chat-messages">
             {activeOrder.messages.map((m) => (
@@ -820,18 +912,86 @@ export function OrdersTab({
                   </span>
                 </div>
                 <p>{m.body}</p>
+
                 {m.offerAmount && (
-                  <div className="deal-invoice">
-                    <strong>Счёт на оплату: {money(m.offerAmount)}</strong>
-                    {m.offerRequisites && <span className="deal-invoice-req">Реквизиты: {m.offerRequisites}</span>}
-                    {m.offerPaymentUrl && (
-                      <a className="deal-pay-link" href={m.offerPaymentUrl} target="_blank" rel="noopener noreferrer nofollow">
-                        <CreditCard size={14} /> Ссылка на оплату
-                      </a>
+                  <div className="carrier-msg-offer">
+                    <div className="carrier-msg-offer-head">
+                      <strong>Счёт на оплату: {money(m.offerAmount)}</strong>
+                      {m.offerVat && <span className="carrier-offer-vat-badge">{m.offerVat}</span>}
+                    </div>
+
+                    {m.offerRequisites && (
+                      <div className="carrier-offer-detail-row">
+                        <span><b>Реквизиты:</b> {m.offerRequisites}</span>
+                        <button
+                          type="button"
+                          className="carrier-copy-btn"
+                          onClick={() => copyText(m.offerRequisites!, `req-${m.id}`)}
+                          title="Скопировать реквизиты"
+                        >
+                          {copiedId === `req-${m.id}` ? <Check size={12} /> : <Copy size={12} />}
+                          {copiedId === `req-${m.id}` ? "Скопировано" : "Копировать"}
+                        </button>
+                      </div>
                     )}
+
+                    {m.offerPurpose && (
+                      <div className="carrier-offer-detail-row">
+                        <span><b>Назначение платежа:</b> {m.offerPurpose}</span>
+                        <button
+                          type="button"
+                          className="carrier-copy-btn"
+                          onClick={() => copyText(m.offerPurpose!, `purp-${m.id}`)}
+                          title="Скопировать назначение платежа"
+                        >
+                          {copiedId === `purp-${m.id}` ? <Check size={12} /> : <Copy size={12} />}
+                          {copiedId === `purp-${m.id}` ? "Скопировано" : "Копировать"}
+                        </button>
+                      </div>
+                    )}
+
+                    {m.offerPaymentUrl && (
+                      <div className="carrier-offer-payment-link">
+                        <a href={m.offerPaymentUrl} target="_blank" rel="noopener noreferrer">
+                          <ExternalLink size={13} /> Оплатить по ссылке банка / СБП
+                        </a>
+                      </div>
+                    )}
+
+                    <div className="carrier-offer-actions-bar">
+                      <button
+                        type="button"
+                        className="carrier-invoice-btn"
+                        onClick={() => setInvoiceModalOpen(true)}
+                      >
+                        <Printer size={13} /> Печатная форма счёта
+                      </button>
+                    </div>
                   </div>
                 )}
-                <AttachmentList files={m.attachments || []} />
+
+                {m.attachmentUrl && (
+                  <div className="carrier-msg-attachment-card">
+                    <div className="carrier-attachment-info">
+                      <span className={`carrier-file-badge ${fileBadgeClass(m.attachmentName)}`}>
+                        {fileBadgeLabel(m.attachmentName)}
+                      </span>
+                      <div className="carrier-file-texts">
+                        <strong>{m.attachmentName || "Документ к заказу"}</strong>
+                        {m.attachmentSize && <small>{formatFileSize(m.attachmentSize)}</small>}
+                      </div>
+                    </div>
+                    <a
+                      href={m.attachmentUrl}
+                      download={m.attachmentName || "document"}
+                      className="carrier-attachment-download-btn"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <Download size={14} /> Скачать
+                    </a>
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -849,6 +1009,20 @@ export function OrdersTab({
                       onChange={(e) => setOfferAmount(e.target.value)}
                     />
                   </Field>
+                  <Field label="НДС / Налогообложение">
+                    <select
+                      value={offerVat}
+                      onChange={(e) => {
+                        const vat = e.target.value;
+                        setOfferVat(vat);
+                        if (activeOrder) setOfferPurpose(buildAutoPurpose(activeOrder, vat));
+                      }}
+                    >
+                      <option value="Без НДС">Без НДС (УСН / Патент / самозанятый)</option>
+                      <option value="В т.ч. НДС 20%">В т.ч. НДС 20%</option>
+                      <option value="НДС не облагается">НДС не облагается</option>
+                    </select>
+                  </Field>
                   <Field label="Прямая ссылка банка / СБП">
                     <input
                       type="url"
@@ -857,24 +1031,87 @@ export function OrdersTab({
                       placeholder="https://..."
                     />
                   </Field>
-                  <Field label="Реквизиты для оплаты" full>
-                    <textarea
-                      value={offerReq}
-                      maxLength={1500}
-                      onChange={(e) => setOfferReq(e.target.value)}
-                      placeholder={"ООО «...», ИНН ..., КПП ...\nР/с ..., Банк ..., БИК ..., К/с ...\nНазначение платежа: оплата по заявке TP-…"}
+                  <Field
+                    label="Реквизиты для оплаты"
+                    hint="Р/с, Банк, БИК, ИНН компании"
+                    full
+                  >
+                    <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                      <input
+                        value={offerReq}
+                        onChange={(e) => setOfferReq(e.target.value)}
+                        placeholder="ООО «...», ИНН ..., БИК ..., Р/с ..., Банк ..."
+                        style={{ flex: 1 }}
+                      />
+                      <button
+                        type="button"
+                        className="carrier-fast-fill-btn"
+                        onClick={fillFromProfile}
+                        title="Подставить реквизиты из анкеты перевозчика"
+                      >
+                        <Sparkles size={12} /> Из анкеты
+                      </button>
+                    </div>
+                  </Field>
+                  <Field
+                    label="Назначение платежа для платёжного поручения"
+                    hint="Заказчик или бухгалтер сможет скопировать в банковское приложение в 1 клик"
+                    full
+                  >
+                    <input
+                      value={offerPurpose}
+                      onChange={(e) => setOfferPurpose(e.target.value)}
+                      placeholder="Оплата заказной перевозки по счёту..."
                     />
                   </Field>
-                  <p className="carrier-offer-hint" style={{ gridColumn: "1 / -1", margin: 0, fontSize: 12, color: "#9fb9a6" }}>
-                    Счёт, договор или акт в PDF / Word / Excel приложите кнопкой «Файл» ниже — заказчик сможет их скачать.
-                  </p>
+                  <Field
+                    label="Прикрепить счёт / договор (PDF, Word, Excel, скан)"
+                    hint="Поддерживаются файлы .pdf, .doc, .docx, .xls, .xlsx, .png, .jpg до 10 МБ"
+                    full
+                  >
+                    <div className="carrier-attach-bar">
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg"
+                        onChange={handleFileAttach}
+                        style={{ display: "none" }}
+                      />
+                      <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+                        <button
+                          type="button"
+                          className="carrier-attach-btn"
+                          onClick={() => fileInputRef.current?.click()}
+                        >
+                          <Paperclip size={14} /> Выбрать файл с диска
+                        </button>
+                        <button
+                          type="button"
+                          className="carrier-attach-btn"
+                          onClick={() => setInvoiceModalOpen(true)}
+                        >
+                          <Printer size={14} /> Сформировать счёт-бланк
+                        </button>
+                      </div>
+                      {attachedFile && (
+                        <div className="carrier-file-chip">
+                          <FileText size={14} />
+                          <span><b>{attachedFile.name}</b> ({formatFileSize(attachedFile.size)})</span>
+                          <button
+                            type="button"
+                            onClick={() => setAttachedFile(null)}
+                            title="Убрать прикреплённый файл"
+                          >
+                            <X size={14} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </Field>
                 </div>
               </div>
             )}
-            <PickedFiles files={files} disabled={busy} onRemove={(i) => setFiles((list) => list.filter((_, index) => index !== i))} />
             <div className="carrier-chat-input-row">
-              <FilePicker files={files} onChange={setFiles} disabled={busy || activeOrder.status === "cancelled"}
-                onError={(message) => onNotify(message, true)} />
               <button
                 type="button"
                 className={`carrier-offer-toggle ${showOffer ? "active" : ""}`}
@@ -894,6 +1131,18 @@ export function OrdersTab({
               </Button>
             </div>
           </form>
+
+          {invoiceModalOpen && (
+            <CarrierInvoiceModal
+              order={activeOrder}
+              carrierData={data}
+              offerAmount={Number(offerAmount) || activeOrder.amount || 35000}
+              offerVat={offerVat}
+              offerPurpose={offerPurpose || buildAutoPurpose(activeOrder, offerVat)}
+              offerRequisites={offerReq}
+              onClose={() => setInvoiceModalOpen(false)}
+            />
+          )}
         </div>
       )}
     </div>

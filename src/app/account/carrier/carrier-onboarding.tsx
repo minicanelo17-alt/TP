@@ -24,6 +24,7 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
+  TrendingUp,
   UserRound,
   UsersRound,
 } from "lucide-react";
@@ -40,6 +41,8 @@ import {
   SubscriptionTab,
   TendersTab,
 } from "./carrier-tabs";
+import { CarrierAnalyticsTab } from "./carrier-analytics-tab";
+import { CarrierCalendarTab } from "./carrier-calendar-tab";
 
 const DEFAULT_BUS_PHOTO = "/images/white-coach.jpg";
 
@@ -52,7 +55,9 @@ export default function CarrierOnboarding() {
   const [error, setError] = useState("");
 
   const [showConditions, setShowConditions] = useState(false);
-  const [tab, setTab] = useState<"fleet" | "subscription" | "tenders" | "orders">("fleet");
+  const [tab, setTab] = useState<
+    "fleet" | "calendar" | "analytics" | "orders" | "tenders" | "subscription"
+  >("fleet");
   const [companyModalOpen, setCompanyModalOpen] = useState(false);
   const [vehicleModal, setVehicleModal] = useState<"create" | CarrierVehicleItem | null>(null);
   const [calendarModalOpen, setCalendarModalOpen] = useState(false);
@@ -503,7 +508,7 @@ export default function CarrierOnboarding() {
               )}
             </div>
 
-            {/* 4 вкладки кабинета (Скриншот 5) */}
+            {/* Вкладки кабинета перевозчика */}
             <div className="tabs partner-tabs">
               <button
                 type="button"
@@ -515,19 +520,22 @@ export default function CarrierOnboarding() {
               </button>
               <button
                 type="button"
-                className={tab === "subscription" ? "active" : ""}
-                onClick={() => setTab("subscription")}
+                className={tab === "calendar" ? "active" : ""}
+                onClick={() => setTab("calendar")}
+                title="Отметить дни, когда транспорт занят (скрывается из поиска)"
               >
-                <CreditCard size={16} />
-                Подписка и счета <small>{data.payments.length}</small>
+                <CalendarDays size={16} />
+                Календарь дат
+                <small>{data.profile.unavailableDates?.length || 0}</small>
               </button>
               <button
                 type="button"
-                className={tab === "tenders" ? "active" : ""}
-                onClick={() => setTab("tenders")}
+                className={tab === "analytics" ? "active" : ""}
+                onClick={() => setTab("analytics")}
+                title="Просмотры, клики и внимание заказчиков к вашей карточке"
               >
-                <Megaphone size={16} />
-                Биржа заказов (Тендеры) <small>{tendersCount}</small>
+                <TrendingUp size={16} />
+                Аналитика карточки
               </button>
               <button
                 type="button"
@@ -537,9 +545,33 @@ export default function CarrierOnboarding() {
                 <ClipboardList size={16} />
                 Входящие чаты <small>{ordersCount}</small>
               </button>
+              <button
+                type="button"
+                className={tab === "tenders" ? "active" : ""}
+                onClick={() => setTab("tenders")}
+              >
+                <Megaphone size={16} />
+                Биржа заказов <small>{tendersCount}</small>
+              </button>
+              <button
+                type="button"
+                className={tab === "subscription" ? "active" : ""}
+                onClick={() => setTab("subscription")}
+              >
+                <CreditCard size={16} />
+                Подписка и счета <small>{data.payments.length}</small>
+              </button>
             </div>
 
-            {tab === "subscription" ? (
+            {tab === "calendar" ? (
+              <CarrierCalendarTab
+                initialDates={data.profile.unavailableDates || []}
+                onSaved={refresh}
+                onNotify={notify}
+              />
+            ) : tab === "analytics" ? (
+              <CarrierAnalyticsTab onNotify={notify} />
+            ) : tab === "subscription" ? (
               <SubscriptionTab user={user} data={data} busy={busy} onCall={call} />
             ) : tab === "tenders" ? (
               <TendersTab data={data} onCountChange={setTendersCount} onNotify={notify} />

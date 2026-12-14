@@ -1,124 +1,377 @@
 import type { Metadata } from "next";
-import Image from "next/image";
-import Link from "next/link";
-import { ArrowLeft, ShieldCheck } from "lucide-react";
-import { legalOperator } from "@/lib/legal";
+import {
+  ArrowLeft,
+  Building2,
+  CheckCircle2,
+  CreditCard,
+  FileText,
+  Mail,
+  RefreshCw,
+  Scale,
+  ShieldCheck,
+} from "lucide-react";
 
 export const metadata: Metadata = {
-  title: "Политика конфиденциальности — TransPort",
-  description: "Политика обработки персональных данных пользователей платформы TransPort.",
+  title: "Политика конфиденциальности и реквизиты — TransPort",
+  description:
+    "Обработка персональных данных, безопасность платежей через ЮKassa и юридические реквизиты платформы TransPort.",
 };
 
-// Contact details come from server settings, so they can be updated without a code change.
-export const dynamic = "force-dynamic";
-
-const EDITION_DATE = "9 декабря 2026 г.";
-
-function Section({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
-  return (
-    <section>
-      <h2 className="mb-2 text-xl font-bold text-white">{n}. {title}</h2>
-      <div className="space-y-2">{children}</div>
-    </section>
-  );
-}
-
 export default function PrivacyPage() {
-  const op = legalOperator();
   return (
     <div className="min-h-screen bg-[#0b1f16] px-5 py-8 font-[Manrope,Arial,sans-serif] text-[#f7faf8] sm:px-8">
       <div className="mx-auto max-w-4xl">
         <header className="mb-10 flex items-center justify-between border-b border-[#345342] pb-6">
-          <Link href="/" className="flex items-center gap-3 text-xl font-extrabold tracking-tight"><Image src="/tp-mark.svg" alt="" width={36} height={36} unoptimized />TransPort<span className="text-[#a6ff6b]">.</span></Link>
-          <Link href="/" className="flex items-center gap-2 text-sm text-[#bdd5c3] hover:text-[#a6ff6b]"><ArrowLeft size={16} /> На сайт</Link>
+          <a
+            href="/"
+            className="flex items-center gap-3 text-xl font-extrabold tracking-tight"
+          >
+            <img src="/tp-mark.svg" alt="" className="h-9 w-9" />
+            TransPort<span className="text-[#a6ff6b]">.</span>
+          </a>
+          <a
+            href="/"
+            className="flex items-center gap-2 text-sm text-[#bdd5c3] hover:text-[#a6ff6b]"
+          >
+            <ArrowLeft size={16} /> На сайт
+          </a>
         </header>
 
-        <div className="mb-9">
-          <div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-[.14em] text-[#a6ff6b]"><ShieldCheck size={17} /> Ваши данные</div>
-          <h1 className="break-words text-[26px] font-extrabold tracking-tight sm:text-5xl">Политика конфиденциальности</h1>
-          <p className="mt-4 text-sm text-[#a7c0ae]">Политика в отношении обработки персональных данных пользователей сайта {op.site} (платформа TransPort). Редакция от {EDITION_DATE}.</p>
+        <div className="mb-8">
+          <div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-[.14em] text-[#a6ff6b]">
+            <ShieldCheck size={17} /> Официальная информация
+          </div>
+          <h1 className="break-words text-[28px] font-extrabold tracking-tight sm:text-5xl">
+            Политика конфиденциальности и условия оплаты
+          </h1>
+          <p className="mt-4 text-sm leading-relaxed text-[#a7c0ae]">
+            Настоящий документ определяет порядок обработки персональных данных,
+            правила безопасности интернет-платежей через сервис ЮKassa и порядок
+            взаимодействия с пользователями платформы TransPort.
+          </p>
         </div>
 
-        <div className="mb-7 rounded-xl border border-[#345743] bg-[#102a1e] p-5 text-sm leading-7 text-[#dcf2d4]">
-          <div className="mb-1 text-xs font-bold uppercase tracking-[.12em] text-[#a6ff6b]">Оператор персональных данных</div>
-          <p className="text-base font-bold text-white">{op.title}</p>
-          <p>ИНН {op.inn}{op.ogrnip ? ` · ОГРНИП ${op.ogrnip}` : ""}</p>
-          <p>Сайт: <a href={`https://${op.site}`} className="text-[#a6ff6b] underline">{op.site}</a></p>
-          <p>Обращения по персональным данным: {op.email ? <a href={`mailto:${op.email}`} className="text-[#a6ff6b] underline">{op.email}</a> : null}{op.email ? " или " : ""}через форму «Помощь и поддержка» на сайте (в подвале главной страницы).</p>
-        </div>
+        {/* Юридическая карточка оператора для подключения ЮKassa */}
+        <section
+          id="requisites"
+          className="mb-8 rounded-2xl border border-[#a6ff6b55] bg-[#a6ff6b10] p-6 sm:p-8"
+        >
+          <div className="flex items-center gap-3 text-[#a6ff6b]">
+            <Building2 size={24} />
+            <h2 className="text-xl font-extrabold text-white">
+              Реквизиты оператора и исполнителя услуг
+            </h2>
+          </div>
+          <p className="mt-3 text-xs leading-relaxed text-[#cde7d5]">
+            В соответствии со ст. 9 Федерального закона № 152-ФЗ и требованиями
+            платёжных систем к интернет-эквайрингу, администратором и оператором
+            информационной платформы TransPort является:
+          </p>
 
-        <article className="space-y-7 rounded-2xl border border-[#345743] bg-[#102a1e] p-6 text-sm leading-7 text-[#cbded0] sm:p-9">
-          <Section n={1} title="Общие положения">
-            <p>Политика разработана в соответствии с Федеральным законом от 27.07.2006 № 152-ФЗ «О персональных данных» и определяет, какие данные пользователей обрабатывает оператор, с какой целью, на каком основании, как долго хранит и как защищает. Используя сайт и регистрируясь на нём, пользователь подтверждает, что ознакомлен с Политикой. Согласие на обработку персональных данных даётся отдельно — отметкой в формах сайта; его текст размещён на странице <Link href="/consent" className="text-[#a6ff6b] underline">«Согласие на обработку персональных данных»</Link>.</p>
-            <p>Пользователями являются заказчики (ищут транспорт и оставляют заявки и отзывы) и перевозчики (размещают сведения о компании и транспорте). Сайт не предназначен для лиц младше 18 лет.</p>
-          </Section>
+          <dl className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 text-sm">
+            <div className="rounded-xl border border-[#2c533c] bg-[#0c2318] p-4">
+              <dt className="text-xs font-semibold uppercase tracking-wider text-[#8daea0]">
+                Наименование оператора
+              </dt>
+              <dd className="mt-1 text-base font-bold text-white">
+                Сорочинский Никита Владимирович
+              </dd>
+              <dd className="mt-0.5 text-xs text-[#a3c3b2]">
+                Индивидуальный предприниматель / самозанятый плательщик НПД
+              </dd>
+            </div>
 
-          <Section n={2} title="Какие данные обрабатываются">
-            <ul className="list-disc space-y-1 pl-5">
-              <li><b className="text-white">Аккаунт:</b> имя, адрес электронной почты, телефон (если указан), роль (заказчик или перевозчик), хеш пароля. Сам пароль не хранится.</li>
-              <li><b className="text-white">Перевозчики дополнительно:</b> название компании или ИП, ИНН, ОГРН/ОГРНИП, номер лицензии, контактное лицо, города работы, сведения и фотографии транспорта, условия и реквизиты для оплаты заказчиками.</li>
-              <li><b className="text-white">Заявки на перевозку:</b> маршрут, дата и время, число пассажиров, контактное имя и телефон, организация и комментарий, переписка с перевозчиком.</li>
-              <li><b className="text-white">Отзывы:</b> оценки от 1 до 5 по чистоте, вождению, вежливости и своевременной подаче, текст комментария, дата.</li>
-              <li><b className="text-white">Восстановление доступа:</b> одноразовый код (хранится только в виде хеша), время запроса и число попыток.</li>
-              <li><b className="text-white">Технические данные:</b> cookie сеанса входа, cookie учёта посещений, раздел сайта, тип браузера, время активности, названия городов в поисковых запросах. IP-адреса и точные адреса улиц для аналитики не сохраняются.</li>
-              <li><b className="text-white">Оплата подписки перевозчиком:</b> идентификатор и статус платежа, сумма, ИНН плательщика. Данные банковской карты вводятся на стороне ЮKassa и оператору не передаются.</li>
+            <div className="rounded-xl border border-[#2c533c] bg-[#0c2318] p-4">
+              <dt className="text-xs font-semibold uppercase tracking-wider text-[#8daea0]">
+                ИНН
+              </dt>
+              <dd className="mt-1 text-base font-bold tracking-wider text-[#a6ff6b]">
+                760216536627
+              </dd>
+              <dd className="mt-0.5 text-xs text-[#a3c3b2]">
+                Зарегистрирован в ФНС России
+              </dd>
+            </div>
+
+            <div className="rounded-xl border border-[#2c533c] bg-[#0c2318] p-4">
+              <dt className="text-xs font-semibold uppercase tracking-wider text-[#8daea0]">
+                Местонахождение
+              </dt>
+              <dd className="mt-1 text-sm font-semibold text-white">
+                Российская Федерация, Ярославская область, г. Ярославль
+              </dd>
+            </div>
+
+            <div className="rounded-xl border border-[#2c533c] bg-[#0c2318] p-4">
+              <dt className="text-xs font-semibold uppercase tracking-wider text-[#8daea0]">
+                Официальный e-mail для обращений
+              </dt>
+              <dd className="mt-1 text-sm font-semibold text-[#a6ff6b]">
+                <a
+                  href="mailto:contact@transportforpassengers.ru"
+                  className="hover:underline"
+                >
+                  contact@transportforpassengers.ru
+                </a>
+              </dd>
+              <dd className="mt-0.5 text-xs text-[#a3c3b2]">
+                Ответ в течение 1–3 рабочих дней
+              </dd>
+            </div>
+          </dl>
+        </section>
+
+        <article className="space-y-8 rounded-2xl border border-[#345743] bg-[#102a1e] p-6 text-sm leading-7 text-[#cbded0] sm:p-9">
+          {/* 1. Общие положения */}
+          <section>
+            <div className="mb-2 flex items-center gap-2 text-white">
+              <Scale size={18} className="text-[#a6ff6b]" />
+              <h2 className="text-xl font-bold">1. Общие положения</h2>
+            </div>
+            <p>
+              Настоящая Политика составлена в соответствии с Федеральным законом
+              «О персональных данных» № 152-ФЗ от 27.07.2006 г. и действует в
+              отношении всех сведений, которые платформа TransPort
+              (веб-сайт <b>transportforpassengers.ru</b>) может получить о
+              пользователе во время использования сервиса, личных кабинетов
+              заказчика и перевозчика.
+            </p>
+            <p className="mt-2">
+              Использование сервисов сайта означает безоговорочное согласие
+              пользователя с настоящей Политикой и указанными в ней условиями
+              обработки его персональных данных. В случае несогласия с этими
+              условиями пользователь должен воздержаться от использования
+              сервисов.
+            </p>
+          </section>
+
+          {/* 2. Категории и состав данных */}
+          <section>
+            <div className="mb-2 flex items-center gap-2 text-white">
+              <FileText size={18} className="text-[#a6ff6b]" />
+              <h2 className="text-xl font-bold">2. Категории обрабатываемых данных</h2>
+            </div>
+            <p>Оператор обрабатывает следующие категории персональных данных:</p>
+            <ul className="mt-2 list-disc pl-5 space-y-1 text-[#d8ebde]">
+              <li>
+                <b>Данные учётной записи заказчика:</b> имя, контактный адрес
+                электронной почты (email), номер телефона, криптографический хеш
+                пароля (scrypt).
+              </li>
+              <li>
+                <b>Данные перевозчиков и представителей компаний:</b> ФИО
+                представителя, название организации/ИП, ИНН, ОГРН, номер лицензии
+                Ространснадзора, контактный телефон, email, перечень городов и
+                характеристики транспортных средств.
+              </li>
+              <li>
+                <b>Отзывы и оценки:</b> имя автора, оценки по четырём критериям
+                (чистота, вождение, вежливость, своевременная подача) и
+                комментарий заказчика.
+              </li>
+              <li>
+                <b>Технические данные:</b> обезличенные идентификаторы cookie-сессий
+                для поддержания авторизации, технический тип браузера и отметки
+                времени активности для защиты от несанкционированного доступа.
+              </li>
             </ul>
-          </Section>
+          </section>
 
-          <Section n={3} title="Цели и правовые основания">
-            <ul className="list-disc space-y-1 pl-5">
-              <li>Регистрация, вход и работа аккаунта, восстановление пароля — исполнение пользовательского соглашения (п. 5 ч. 1 ст. 6 152-ФЗ).</li>
-              <li>Публикация сведений о перевозчике в каталоге, передача заявок и сообщений между заказчиком и перевозчиком — исполнение соглашения, по инициативе пользователя.</li>
-              <li>Публикация отзывов и рейтинга перевозчиков — согласие пользователя, выраженное отправкой отзыва.</li>
-              <li>Приём оплаты подписки, учёт платежей и выполнение требований налогового законодательства — исполнение договора и законные обязанности оператора.</li>
-              <li>Безопасность сервиса, защита от злоупотреблений и обезличенная статистика посещаемости — законный интерес оператора.</li>
+          {/* 3. Оплата через ЮKassa и безопасность интернет-платежей */}
+          <section id="payment-security" className="rounded-xl border border-[#2b583f] bg-[#0c2419] p-5 sm:p-6">
+            <div className="mb-3 flex items-center gap-2 text-white">
+              <CreditCard size={20} className="text-[#a6ff6b]" />
+              <h2 className="text-xl font-bold">
+                3. Оплата услуг через сервис ЮKassa и безопасность платежей
+              </h2>
+            </div>
+            <p>
+              Платные услуги платформы TransPort (включая подписку на размещение
+              перевозчиков в каталоге и информационные услуги) оплачиваются
+              безналичным способом через авторизованного платёжного агрегатора —{" "}
+              <b>ЮKassa (ООО НКО «ЮМани»)</b>, лицензия Банка России № 3510-К.
+            </p>
+            <div className="mt-3 space-y-3">
+              <div className="flex items-start gap-3">
+                <CheckCircle2 size={18} className="mt-1 flex-shrink-0 text-[#a6ff6b]" />
+                <p>
+                  <b>Принимаемые способы оплаты:</b> банковские карты платёжных
+                  систем <b>МИР</b>, <b>Visa</b>, <b>Mastercard</b>, а также
+                  оплата через <b>Систему быстрых платежей (СБП)</b>.
+                </p>
+              </div>
+              <div className="flex items-start gap-3">
+                <CheckCircle2 size={18} className="mt-1 flex-shrink-0 text-[#a6ff6b]" />
+                <p>
+                  <b>Безопасность передачи данных:</b> безопасность платежей
+                  обеспечивается с помощью современных протоколов безопасности
+                  и шифрования информации <b>SSL/TLS</b>, а также стандарта
+                  безопасности индустрии платёжных карт <b>PCI DSS</b>.
+                  Платформа TransPort <b>не собирает, не хранит и не обрабатывает</b>{" "}
+                  данные платёжных карт (номер карты, срок действия, CVC/CVV-код).
+                  Вся платёжная информация вводится пользователем на защищённой
+                  платёжной странице ЮKassa.
+              </p>
+              </div>
+              <div className="flex items-start gap-3">
+                <CheckCircle2 size={18} className="mt-1 flex-shrink-0 text-[#a6ff6b]" />
+                <p>
+                  <b>Электронные чеки:</b> в соответствии с Федеральным законом
+                  № 54-ФЗ электронный кассовый чек направляется плательщику в
+                  автоматическом режиме на email, указанный при совершении
+                  транзакции.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          {/* 4. Порядок отмены услуг и возврата денежных средств */}
+          <section id="refund-policy" className="rounded-xl border border-[#2b583f] bg-[#0c2419] p-5 sm:p-6">
+            <div className="mb-3 flex items-center gap-2 text-white">
+              <RefreshCw size={20} className="text-[#a6ff6b]" />
+              <h2 className="text-xl font-bold">
+                4. Порядок оказания услуг, отмены подписки и возврата средств
+              </h2>
+            </div>
+            <p>
+              <b>Момент оказания услуги:</b> доступ к расширенным функциям
+              кабинета перевозчика и публикация анкеты предоставляются сразу после
+              подтверждения успешной оплаты со стороны платёжного шлюза.
+            </p>
+            <p className="mt-2">
+              <b>Отказ от услуги и возврат средств:</b> в случае невозможности
+              оказания услуги или обоснованного отказа пользователя от подписки
+              до истечения оплаченного периода, пользователь вправе подать
+              заявление на возврат денежных средств.
+            </p>
+            <ul className="mt-2 list-disc pl-5 space-y-1 text-[#d8ebde]">
+              <li>
+                Заявление направляется в свободной форме на e-mail:{" "}
+                <a
+                  href="mailto:contact@transportforpassengers.ru"
+                  className="text-[#a6ff6b] underline"
+                >
+                  contact@transportforpassengers.ru
+                </a>{" "}
+                с указанием email аккаунта, даты и суммы платежа.
+              </li>
+              <li>
+                Срок рассмотрения заявления составляет не более <b>3 рабочих дней</b>.
+              </li>
+              <li>
+                Возврат денежных средств осуществляется Оператором{" "}
+                <b>на ту же банковскую карту</b>, с которой была произведена
+                оплата.
+              </li>
+              <li>
+                Срок зачисления денежных средств на карту плательщика составляет
+                от 1 до 30 рабочих дней в зависимости от банка-эмитента карты.
+              </li>
             </ul>
-            <p>Рекламные рассылки не ведутся. Письма отправляются только по действиям пользователя: код восстановления и уведомление о смене пароля.</p>
-          </Section>
+          </section>
 
-          <Section n={4} title="Что видят другие пользователи">
-            <p>Публично отображаются сведения о компании перевозчика, транспорт, контакты для заказа и рейтинг. В отзывах показываются имя автора в сокращённом виде (например, «Иван П.»), оценки, комментарий, дата и отметка «Поездка подтверждена», если заказчик подтвердил на платформе, что поездка с этим перевозчиком состоялась. Email и телефон автора отзыва не публикуются.</p>
-            <p>Перевозчик видит контактные данные и сведения заявки, отправленной ему заказчиком. Пароли, коды и данные сеансов не видны никому, включая оператора.</p>
-          </Section>
-
-          <Section n={5} title="Передача данных третьим лицам">
-            <p>Оператор не продаёт персональные данные. Для работы сайта данные обрабатываются по поручению оператора следующими российскими компаниями, в объёме, необходимом для их функции:</p>
-            <ul className="list-disc space-y-1 pl-5">
-              <li>ООО «Амвера» — размещение сайта и базы данных;</li>
-              <li>ООО «Яндекс.Облако» (сервис Yandex Cloud Postbox) — доставка служебных писем;</li>
-              <li>ООО НКО «ЮMoney» (сервис ЮKassa) — приём платежей за подписку перевозчиков.</li>
+          {/* 5. Цели обработки данных */}
+          <section>
+            <h2 className="mb-2 text-xl font-bold text-white">
+              5. Цели обработки персональных данных
+            </h2>
+            <p>Персональные данные обрабатываются Оператором для:</p>
+            <ul className="mt-2 list-disc pl-5 space-y-1">
+              <li>
+                Регистрации, идентификации и поддержания работы личного кабинета
+                пользователя;
+              </li>
+              <li>
+                Проверки сведений о лицензиях перевозчиков и допуска к заказным
+                пассажирским перевозкам (в т.ч. детским по ПП РФ № 1527);
+              </li>
+              <li>
+                Исполнения договоров и выставления платёжных документов;
+              </li>
+              <li>
+                Отображения подлинных отзывов заказчиков о поездках;
+              </li>
+              <li>
+                Направления кодов восстановления доступа и сервисных сообщений;
+              </li>
+              <li>
+                Обеспечения информационной безопасности и предотвращения
+                мошенничества.
+              </li>
             </ul>
-            <p>Данные могут быть предоставлены государственным органам только в случаях, прямо предусмотренных законом. Трансграничная передача персональных данных не осуществляется.</p>
-          </Section>
+          </section>
 
-          <Section n={6} title="Сроки хранения">
-            <ul className="list-disc space-y-1 pl-5">
-              <li>Данные аккаунта, профиля перевозчика и отзывы — пока аккаунт существует; после запроса на удаление — удаляются в течение 30 дней.</li>
-              <li>Сведения о платежах — в течение сроков, установленных налоговым и бухгалтерским законодательством.</li>
-              <li>Коды восстановления пароля — действуют 10 минут и становятся недействительными после использования.</li>
-              <li>Записи о посещениях и поисковых направлениях — не дольше 30 дней.</li>
-            </ul>
-          </Section>
+          {/* 6. Защита и сроки хранения */}
+          <section>
+            <h2 className="mb-2 text-xl font-bold text-white">
+              6. Хранение и защита персональных данных
+            </h2>
+            <p>
+              Базы данных платформы размещаются в специализированном защищённом
+              дата-центре на территории Российской Федерации. Пароли пользователей
+              хранятся исключительно в виде криптографических хешей (алгоритм
+              scrypt с индивидуальной солью).
+            </p>
+            <p className="mt-2">
+              Данные хранятся до момента удаления аккаунта пользователем либо
+              отзыва согласия на обработку.
+            </p>
+          </section>
 
-          <Section n={7} title="Как данные защищены">
-            <p>Данные хранятся в базе PostgreSQL на серверах на территории Российской Федерации. Сайт работает только по HTTPS. Пароли и коды защищены криптографическим хешированием; cookie входа недоступна JavaScript-коду страницы. Доступ к данным ограничен ролью пользователя, к управлению площадкой — только у оператора по отдельному защищённому входу. Ключи и пароли сервисов хранятся в защищённых настройках сервера, а не в коде.</p>
-          </Section>
+          {/* 7. Права субъекта персональных данных */}
+          <section>
+            <h2 className="mb-2 text-xl font-bold text-white">
+              7. Права субъекта персональных данных
+            </h2>
+            <p>
+              Пользователь имеет право на получение сведений об обработке его
+              персональных данных, их уточнение, блокирование или уничтожение,
+              а также на отзыв согласия. Соответствующий запрос направляется
+              Оператору на адрес:{" "}
+              <a
+                href="mailto:contact@transportforpassengers.ru"
+                className="text-[#a6ff6b] underline"
+              >
+                contact@transportforpassengers.ru
+              </a>
+              . Оператор даёт ответ в срок, не превышающий 10 рабочих дней.
+            </p>
+          </section>
 
-          <Section n={8} title="Cookie">
-            <p>Сайт использует только необходимые cookie: сеанса входа, восстановления пароля (живёт 10 минут) и учёта посещений для обезличенной статистики. Рекламные и сторонние трекинговые cookie не используются. Отключение cookie в браузере сделает вход в аккаунт невозможным.</p>
-          </Section>
-
-          <Section n={9} title="Права пользователя">
-            <p>Пользователь вправе получить сведения об обработке своих данных, потребовать их уточнения, блокирования или удаления, отозвать согласие, а также обжаловать действия оператора в Роскомнадзоре или в суде. Изменить оценку или удалить свой отзыв заказчик может самостоятельно в карточке перевозчика; сменить пароль — через восстановление доступа.</p>
-            <p>Для остальных запросов напишите оператору{op.email ? <> на <a href={`mailto:${op.email}`} className="text-[#a6ff6b] underline">{op.email}</a> или</> : ""} через форму «Помощь и поддержка», указав email аккаунта. Оператор отвечает в течение 10 рабочих дней (срок может быть продлён на 5 рабочих дней с уведомлением о причинах).</p>
-          </Section>
-
-          <Section n={10} title="Изменение Политики">
-            <p>Оператор может обновлять Политику при изменении сервиса или законодательства. Актуальная редакция всегда доступна на этой странице, дата редакции указана в начале документа.</p>
-          </Section>
+          {/* 8. Контактная информация */}
+          <section className="border-t border-[#294837] pt-5">
+            <div className="flex items-center gap-2 text-white">
+              <Mail size={18} className="text-[#a6ff6b]" />
+              <h2 className="text-xl font-bold">8. Контакты оператора</h2>
+            </div>
+            <p className="mt-2">
+              ИП / самозанятый: <b>Сорочинский Никита Владимирович</b>
+              <br />
+              ИНН: <b>760216536627</b>
+              <br />
+              Электронная почта:{" "}
+              <a
+                href="mailto:contact@transportforpassengers.ru"
+                className="text-[#a6ff6b] underline"
+              >
+                contact@transportforpassengers.ru
+              </a>
+              <br />
+              Адрес площадки:{" "}
+              <a
+                href="https://transportforpassengers.ru"
+                className="text-[#a6ff6b] underline"
+              >
+                https://transportforpassengers.ru
+              </a>
+            </p>
+          </section>
         </article>
 
-        <p className="mt-8 text-center text-xs text-[#87a38d]">© 2026 TransPort · {op.title} · ИНН {op.inn}</p>
+        <p className="mt-8 text-center text-xs text-[#87a38d]">
+          © 2026 TransPort · Сорочинский Н. В. (ИНН 760216536627) · Все права
+          защищены
+        </p>
       </div>
     </div>
   );

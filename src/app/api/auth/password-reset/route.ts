@@ -1,254 +1,221 @@
-import { createHash, randomBytes, randomInt } from "node:crypto";
-import { and, desc, eq, gt, isNull } from "drizzle-orm";
-import { after } from "next/server";
-import { cookies } from "next/headers";
+import { randomInt } from "node:crypto";
+import { and, desc, eq, gt, isNull, lt } from "drizzle-orm";
 import { db } from "@/db";
 import { passwordResetCodes, sessions, users } from "@/db/schema";
 import { hashPassword, verifyPassword } from "@/lib/auth";
 import {
-  RESET_CODE_LENGTH,
-  RESET_CODE_MINUTES,
-  RESET_GRANT_EXPIRED,
-  RESET_GRANT_MINUTES,
+  RESET_CODE_TTL_MINUTES,
   RESET_MAX_ATTEMPTS,
-  RESET_MAX_EMAILS_PER_HOUR,
-  RESET_PASSWORD_MAX_LENGTH,
-  RESET_PASSWORD_MIN_LENGTH,
-  RESET_RESEND_SECONDS,
-} from "@/lib/password-reset-policy";
-import { resetMailConfigured, sendPasswordChangedNotice, sendPasswordResetCode } from "@/lib/reset-mail";
+  resetMailMode,
+  sendPasswordChangedNotice,
+  sendPasswordResetCode,
+} from "@/lib/reset-mail";
 
 export const dynamic = "force-dynamic";
-export const runtime = "nodejs";
-
 const reply = (body: object, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
-const invalidCode = { error: "Неверный или просроченный код. Проверьте его или запросите новый." };
-const expiredGrant = { code: RESET_GRANT_EXPIRED, error: "Подтверждение больше не действует. Запросите новый код." };
-const grantCookie = "tp_password_reset";
-const cookieOptions = {
-  httpOnly: true,
-  secure: process.env.NODE_ENV === "production",
-  sameSite: "strict" as const,
-  path: "/api/auth/password-reset",
-};
-const tokenDigest = (token: string) => createHash("sha256").update(token).digest("hex");
-const codePattern = new RegExp(`^[0-9]{${RESET_CODE_LENGTH}}$`);
-const decoyHash = `scrypt$${randomBytes(16).toString("base64url")}$${randomBytes(64).toString("base64url")}`;
-const maxBodyBytes = 4096;
+const genericMessage = "Если этот email зарегистрирован, мы отправили на него код для смены пароля.";
 
 async function readBody(request: Request): Promise<Record<string, unknown> | null> {
-  if (request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase() !== "application/json" ||
-      Number(request.headers.get("content-length") || 0) > maxBodyBytes || !request.body) return null;
-  const reader = request.body.getReader();
-  const buffer = new Uint8Array(maxBodyBytes);
-  let size = 0;
+  if (Number(request.headers.get("content-length") || 0) > 3000) return null;
   try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (size + value.byteLength > maxBodyBytes) {
-        await reader.cancel();
-        return null;
-      }
-      buffer.set(value, size);
-      size += value.byteLength;
-    }
-    const value: unknown = JSON.parse(new TextDecoder().decode(buffer.subarray(0, size)));
-    return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
-  } catch { return null; }
-  finally { reader.releaseLock(); }
-}
-
-function readEmail(value: unknown) {
-  const email = typeof value === "string" ? value.trim().toLowerCase() : "";
-  return email.length <= 254 && /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email) ? email : null;
-}
-
-function readGrant(value: string | undefined) {
-  const parts = value?.match(/^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.([\w-]{43})$/);
-  return parts ? { id: parts[1], hash: tokenDigest(parts[2]) } : null;
-}
-
-type Grant = NonNullable<ReturnType<typeof readGrant>>;
-const activeGrant = (grant: Grant, now = new Date()) => and(
-  eq(passwordResetCodes.id, grant.id),
-  eq(passwordResetCodes.resetTokenHash, grant.hash),
-  isNull(passwordResetCodes.consumedAt),
-  gt(passwordResetCodes.expiresAt, now),
-);
-const closeChallenge = (now: Date) => ({ consumedAt: now, codeHash: "", resetTokenHash: null });
-
-export async function GET() {
-  const grant = readGrant((await cookies()).get(grantCookie)?.value);
-  if (!grant) return reply({ flowId: null });
-  try {
-    const [challenge] = await db.select({ id: passwordResetCodes.id }).from(passwordResetCodes).where(activeGrant(grant)).limit(1);
-    return reply({ flowId: challenge?.id ?? null });
+    const raw = await request.text();
+    if (raw.length > 3000) return null;
+    const parsed: unknown = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
   } catch {
-    return reply({ error: "Не удалось проверить подтверждение. Попробуйте позже." }, 503);
+    return null;
   }
 }
 
-/** Send only to the address saved at registration, without disclosing whether it exists. */
-export async function POST(request: Request) {
-  const email = readEmail((await readBody(request))?.email);
-  if (!email) return reply({ error: "Укажите корректный email." }, 400);
-  if (!resetMailConfigured()) return reply({ error: "Отправка кодов временно недоступна. Попробуйте позже." }, 503);
+const normalizedEmail = (value: unknown) => (typeof value === "string" ? value.trim().toLowerCase() : "");
+const validEmail = (email: string) => email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+const validCode = (value: unknown): value is string => typeof value === "string" && /^\d{6}$/.test(value);
+const validPassword = (value: unknown): value is string => typeof value === "string" && value.length >= 12 && value.length <= 128;
 
-  after(async () => {
-    try {
-      const code = randomInt(10 ** RESET_CODE_LENGTH).toString().padStart(RESET_CODE_LENGTH, "0");
-      const delivery = await db.transaction(async (tx) => {
-        // Serialize issuance, verification and password changes for this account.
-        const [user] = await tx.select({ id: users.id, email: users.email }).from(users)
-          .where(eq(users.email, email)).limit(1).for("update");
-        if (!user) return null;
+type Challenge = {
+  id: string;
+  codeHash: string;
+  expiresAt: Date;
+  attempts: number;
+  consumedAt: Date | null;
+};
 
-        const now = new Date();
-        const recent = await tx.select({ createdAt: passwordResetCodes.createdAt }).from(passwordResetCodes)
-          .where(and(eq(passwordResetCodes.userId, user.id), gt(passwordResetCodes.createdAt, new Date(now.getTime() - 3_600_000))))
-          .orderBy(desc(passwordResetCodes.createdAt)).limit(RESET_MAX_EMAILS_PER_HOUR);
-        if (recent.length >= RESET_MAX_EMAILS_PER_HOUR ||
-            (recent[0] && now.getTime() - recent[0].createdAt.getTime() < RESET_RESEND_SECONDS * 1000)) return null;
-
-        // A new request supersedes old codes, but cannot cancel an already verified grant.
-        await tx.update(passwordResetCodes).set(closeChallenge(now)).where(and(
-          eq(passwordResetCodes.userId, user.id),
-          isNull(passwordResetCodes.consumedAt),
-          isNull(passwordResetCodes.resetTokenHash),
-        ));
-        const [challenge] = await tx.insert(passwordResetCodes).values({
-          userId: user.id,
-          codeHash: await hashPassword(code),
-          createdAt: now,
-          expiresAt: new Date(now.getTime() + RESET_CODE_MINUTES * 60_000),
-        }).returning({ id: passwordResetCodes.id });
-        return { id: challenge.id, email: user.email };
-      });
-      if (!delivery) return;
-
-      try {
-        await sendPasswordResetCode(delivery.email, code);
-      } catch {
-        console.error("[password-reset] SMTP delivery failed for a recovery email.");
-        await db.update(passwordResetCodes).set(closeChallenge(new Date())).where(and(
-          eq(passwordResetCodes.id, delivery.id),
-          isNull(passwordResetCodes.resetTokenHash),
-          isNull(passwordResetCodes.consumedAt),
-        ));
-      }
-    } catch {
-      console.error("[password-reset] Could not process a recovery email request.");
-    }
-  });
-
-  return reply({ ok: true, retryAfterSeconds: RESET_RESEND_SECONDS }, 202);
+/** Последний неиспользованный код пользователя (для проверки и смены пароля). */
+async function latestChallenge(userId: string): Promise<Challenge | null> {
+  const [challenge] = await db
+    .select({
+      id: passwordResetCodes.id,
+      codeHash: passwordResetCodes.codeHash,
+      expiresAt: passwordResetCodes.expiresAt,
+      attempts: passwordResetCodes.attempts,
+      consumedAt: passwordResetCodes.consumedAt,
+    })
+    .from(passwordResetCodes)
+    .where(and(eq(passwordResetCodes.userId, userId), isNull(passwordResetCodes.consumedAt)))
+    .orderBy(desc(passwordResetCodes.createdAt))
+    .limit(1);
+  return challenge ?? null;
 }
 
-/** Exchange the code exactly once for a short-lived, reset-only cookie. */
-export async function PATCH(request: Request) {
+async function checkCode(userId: string, code: string) {
+  const challenge = await latestChallenge(userId);
+  if (!challenge) return { ok: false as const, error: "Код не найден. Запросите новый код на почту.", expired: true };
+  if (challenge.expiresAt.getTime() <= Date.now()) {
+    return { ok: false as const, error: "Срок действия кода истёк. Запросите новый код.", expired: true };
+  }
+  if (challenge.attempts >= RESET_MAX_ATTEMPTS) {
+    return { ok: false as const, error: "Слишком много неверных попыток. Запросите новый код.", expired: true };
+  }
+  if (!(await verifyPassword(code, challenge.codeHash))) {
+    await db
+      .update(passwordResetCodes)
+      .set({ attempts: challenge.attempts + 1 })
+      .where(eq(passwordResetCodes.id, challenge.id));
+    const attemptsLeft = Math.max(0, RESET_MAX_ATTEMPTS - challenge.attempts - 1);
+    return {
+      ok: false as const,
+      error: attemptsLeft
+        ? `Неверный код. Осталось попыток: ${attemptsLeft}.`
+        : "Неверный код. Лимит попыток исчерпан — запросите новый код.",
+      attemptsLeft,
+    };
+  }
+  return { ok: true as const, challenge };
+}
+
+/** Шаг 1. Запрос кода на email, указанный при регистрации. */
+export async function POST(request: Request) {
   const body = await readBody(request);
-  const email = readEmail(body?.email);
-  const code = typeof body?.code === "string" ? body.code.trim() : "";
-  if (!email || !codePattern.test(code)) return reply({ error: `Введите ${RESET_CODE_LENGTH} цифр из письма.` }, 400);
+  const email = normalizedEmail(body?.email);
+  if (!validEmail(email)) return reply({ error: "Укажите корректный email." }, 400);
+
+  const mode = await resetMailMode();
+  if (mode === "disabled") {
+    return reply({ error: "Отправка писем пока не настроена. Обратитесь в поддержку площадки." }, 503);
+  }
 
   try {
-    const token = randomBytes(32).toString("base64url");
-    const verification = await db.transaction(async (tx) => {
-      const [user] = await tx.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1).for("update");
-      const challenge = user ? (await tx.select().from(passwordResetCodes).where(and(
-        eq(passwordResetCodes.userId, user.id),
-        isNull(passwordResetCodes.consumedAt),
-        isNull(passwordResetCodes.resetTokenHash),
-      )).orderBy(desc(passwordResetCodes.createdAt)).limit(1))[0] : undefined;
-      if (!challenge || challenge.attempts >= RESET_MAX_ATTEMPTS || challenge.expiresAt.getTime() <= Date.now()) return null;
+    const [user] = await db.select({ id: users.id, email: users.email }).from(users).where(eq(users.email, email)).limit(1);
+    if (!user) {
+      // Не раскрываем, существует ли аккаунт с таким адресом.
+      return reply({ ok: true, message: genericMessage, delivery: mode === "preview" ? "preview" : "email" });
+    }
 
-      const matches = await verifyPassword(code, challenge.codeHash);
-      if (challenge.expiresAt.getTime() <= Date.now()) return { flowId: null };
-      if (!matches) {
-        const attempts = challenge.attempts + 1;
-        await tx.update(passwordResetCodes).set({
-          attempts,
-          ...(attempts === RESET_MAX_ATTEMPTS ? closeChallenge(new Date()) : {}),
-        }).where(eq(passwordResetCodes.id, challenge.id));
-        return { flowId: null };
-      }
-      await tx.update(passwordResetCodes).set({
-        codeHash: "",
-        resetTokenHash: tokenDigest(token),
-        expiresAt: new Date(Date.now() + RESET_GRANT_MINUTES * 60_000),
-      }).where(eq(passwordResetCodes.id, challenge.id));
-      return { flowId: challenge.id };
-    });
+    const hourly = await db
+      .select({ createdAt: passwordResetCodes.createdAt })
+      .from(passwordResetCodes)
+      .where(and(eq(passwordResetCodes.userId, user.id), gt(passwordResetCodes.createdAt, new Date(Date.now() - 60 * 60 * 1000))))
+      .orderBy(desc(passwordResetCodes.createdAt))
+      .limit(10);
+    if (hourly.length >= 3 || (hourly[0] && hourly[0].createdAt.getTime() > Date.now() - 60_000)) {
+      return reply({ ok: true, message: genericMessage, delivery: mode === "preview" ? "preview" : "email" });
+    }
 
-    // Keep comparable verification work when there is no usable code, outside the transaction.
-    if (!verification) await verifyPassword(code, decoyHash);
-    const flowId = verification?.flowId;
-    if (!flowId) return reply(invalidCode, 400);
-    (await cookies()).set(grantCookie, `${flowId}.${token}`, { ...cookieOptions, maxAge: RESET_GRANT_MINUTES * 60 });
-    return reply({ flowId });
+    // Чистим просроченные коды этого пользователя, чтобы таблица не разрасталась.
+    await db
+      .delete(passwordResetCodes)
+      .where(and(eq(passwordResetCodes.userId, user.id), lt(passwordResetCodes.createdAt, new Date(Date.now() - 24 * 60 * 60 * 1000))));
+
+    const code = randomInt(0, 1_000_000).toString().padStart(6, "0");
+    const [challenge] = await db
+      .insert(passwordResetCodes)
+      .values({
+        userId: user.id,
+        codeHash: await hashPassword(code),
+        expiresAt: new Date(Date.now() + RESET_CODE_TTL_MINUTES * 60_000),
+      })
+      .returning({ id: passwordResetCodes.id });
+
+    try {
+      const delivery = await sendPasswordResetCode(user.email, code, user.id);
+      return reply({
+        ok: true,
+        message: genericMessage,
+        delivery: delivery.status === "preview" ? "preview" : "email",
+        email: user.email,
+        expiresInMinutes: RESET_CODE_TTL_MINUTES,
+        // В демонстрационном режиме почтовый провайдер ещё не подключён,
+        // поэтому код показывается прямо в интерфейсе.
+        previewCode: delivery.codePreview || undefined,
+      });
+    } catch (error) {
+      await db.delete(passwordResetCodes).where(eq(passwordResetCodes.id, challenge.id));
+      return reply({ error: error instanceof Error ? error.message : "Не удалось отправить письмо." }, 503);
+    }
+  } catch {
+    return reply({ error: "Не удалось обработать запрос. Попробуйте позже." }, 503);
+  }
+}
+
+/** Шаг 2. Проверка кода. Пароль ещё не меняется — только подтверждаем код. */
+export async function PATCH(request: Request) {
+  const body = await readBody(request);
+  const email = normalizedEmail(body?.email);
+  const code = body?.code;
+  if (!validEmail(email) || !validCode(code)) {
+    return reply({ error: "Укажите email и шестизначный код из письма." }, 400);
+  }
+  try {
+    const [user] = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
+    if (!user) return reply({ error: "Код не найден. Запросите новый код на почту." }, 400);
+    const result = await checkCode(user.id, code);
+    if (!result.ok) return reply({ error: result.error, attemptsLeft: "attemptsLeft" in result ? result.attemptsLeft : undefined }, 400);
+    return reply({ ok: true, verified: true, message: "Код подтверждён. Придумайте новый пароль." });
   } catch {
     return reply({ error: "Не удалось проверить код. Попробуйте позже." }, 503);
   }
 }
 
-/** Consume the verified grant and revoke old sessions in the same transaction. */
+/** Шаг 3. Новый пароль (с подтверждением) по проверенному коду. */
 export async function PUT(request: Request) {
   const body = await readBody(request);
-  const jar = await cookies();
-  const grant = readGrant(jar.get(grantCookie)?.value);
-  if (!grant || body?.flowId !== grant.id) return reply(expiredGrant, 410);
-  const password = body.password;
-  if (typeof password !== "string" || password.length < RESET_PASSWORD_MIN_LENGTH || password.length > RESET_PASSWORD_MAX_LENGTH) {
-    return reply({ error: `Введите пароль длиной от ${RESET_PASSWORD_MIN_LENGTH} до ${RESET_PASSWORD_MAX_LENGTH} символов.` }, 400);
+  const email = normalizedEmail(body?.email);
+  const code = body?.code;
+  const password = body?.password;
+  const confirm = body?.confirm;
+  if (!validEmail(email) || !validCode(code) || !validPassword(password)) {
+    return reply({ error: "Проверьте email, шестизначный код и новый пароль от 12 символов." }, 400);
   }
-  if (password !== body.confirmPassword) return reply({ error: "Пароли не совпадают." }, 400);
-
+  if (confirm !== undefined && confirm !== password) {
+    return reply({ error: "Пароли не совпадают." }, 400);
+  }
   try {
-    const [candidate] = await db.select({ userId: passwordResetCodes.userId }).from(passwordResetCodes).where(activeGrant(grant)).limit(1);
-    if (!candidate) return reply(expiredGrant, 410);
+    const [user] = await db.select({ id: users.id, email: users.email }).from(users).where(eq(users.email, email)).limit(1);
+    if (!user) return reply({ error: "Код не найден. Запросите новый код на почту." }, 400);
+
     const passwordHash = await hashPassword(password);
-    const user = await db.transaction(async (tx) => {
-      const [account] = await tx.select({ id: users.id, email: users.email }).from(users)
-        .where(eq(users.id, candidate.userId)).limit(1).for("update");
-      if (!account) return null;
-
-      const now = new Date();
-      const [consumed] = await tx.update(passwordResetCodes).set(closeChallenge(now))
-        .where(activeGrant(grant, now)).returning({ id: passwordResetCodes.id });
-      if (!consumed) return null;
-      await tx.update(users).set({ passwordHash }).where(eq(users.id, account.id));
-      await tx.update(passwordResetCodes).set(closeChallenge(now)).where(and(
-        eq(passwordResetCodes.userId, account.id), isNull(passwordResetCodes.consumedAt),
-      ));
-      await tx.delete(sessions).where(eq(sessions.userId, account.id));
-      return account;
+    const changed = await db.transaction(async (tx) => {
+      const [challenge] = await tx
+        .select()
+        .from(passwordResetCodes)
+        .where(and(eq(passwordResetCodes.userId, user.id), isNull(passwordResetCodes.consumedAt)))
+        .orderBy(desc(passwordResetCodes.createdAt))
+        .limit(1)
+        .for("update");
+      if (!challenge || challenge.expiresAt.getTime() <= Date.now() || challenge.attempts >= RESET_MAX_ATTEMPTS) {
+        return false;
+      }
+      if (!(await verifyPassword(code, challenge.codeHash))) {
+        await tx
+          .update(passwordResetCodes)
+          .set({ attempts: challenge.attempts + 1 })
+          .where(eq(passwordResetCodes.id, challenge.id));
+        return false;
+      }
+      await tx.update(users).set({ passwordHash }).where(eq(users.id, user.id));
+      await tx
+        .update(passwordResetCodes)
+        .set({ consumedAt: new Date() })
+        .where(and(eq(passwordResetCodes.userId, user.id), isNull(passwordResetCodes.consumedAt)));
+      // Все прежние сеансы сбрасываются: старый пароль больше не действует нигде.
+      await tx.delete(sessions).where(eq(sessions.userId, user.id));
+      return true;
     });
-    if (!user) return reply(expiredGrant, 410);
-    jar.set(grantCookie, "", { ...cookieOptions, maxAge: 0 });
 
-    if (resetMailConfigured()) {
-      after(async () => {
-        try { await sendPasswordChangedNotice(user.email); }
-        catch { console.error("[password-reset] SMTP delivery failed for a password change notice."); }
-      });
-    }
-    return reply({ ok: true });
+    if (!changed) return reply({ error: "Код неверный, просрочен или лимит попыток исчерпан. Запросите новый код." }, 400);
+    await sendPasswordChangedNotice(user.email, user.id);
+    return reply({ ok: true, message: "Пароль изменён. Войдите с новым паролем." });
   } catch {
-    return reply({ error: "Не удалось сохранить новый пароль. Попробуйте позже." }, 503);
-  }
-}
-
-export async function DELETE(request: Request) {
-  const body = await readBody(request);
-  const jar = await cookies();
-  const grant = readGrant(jar.get(grantCookie)?.value);
-  if (!grant || body?.flowId !== grant.id) return reply({ ok: true });
-  try {
-    await db.update(passwordResetCodes).set(closeChallenge(new Date())).where(activeGrant(grant));
-    jar.set(grantCookie, "", { ...cookieOptions, maxAge: 0 });
-    return reply({ ok: true });
-  } catch {
-    return reply({ error: "Не удалось начать восстановление заново. Попробуйте позже." }, 503);
+    return reply({ error: "Не удалось изменить пароль. Попробуйте позже." }, 503);
   }
 }

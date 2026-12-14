@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import ConsentChecks from "@/components/ConsentChecks";
 import {
   ArrowRight,
   Building2,
@@ -150,9 +149,6 @@ export default function CompanyFormModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "profile",
-          pdConsent: f.pdConsent === "on",
-          policyConsent: f.policyConsent === "on",
-          publicationConsent: f.publicationConsent === "on",
           companyName: String(f.companyName || ""),
           inn: String(f.inn || ""),
           ogrn: String(f.ogrn || ""),
@@ -652,9 +648,23 @@ export default function CompanyFormModal({
           )}
         </div>
 
-        {!editing && (
-          <ConsentChecks publication="Подтверждаю достоверность реквизитов и даю согласие на размещение (публикацию) сведений о компании, контактов и транспорта в каталоге TransPort" />
-        )}
+        <div className="carrier-modal-consents">
+          <label className="consent">
+            <input type="checkbox" required />
+            <span>
+              Подтверждаю достоверность реквизитов организации/ИП, сведений о лицензии Минтранса и согласен на размещение компании в базе TransPort по подписке.
+            </span>
+          </label>
+          <label className="consent">
+            <input type="checkbox" required />
+            <span>
+              Даю согласие на обработку персональных данных контактного лица и согласен с{" "}
+              <a href="/privacy" target="_blank" rel="noopener noreferrer">
+                Политикой конфиденциальности и условиями оплаты
+              </a>
+            </span>
+          </label>
+        </div>
 
         {error && <Notice error>{error}</Notice>}
         <Button type="submit" busy={busy} disabled={uploadingIdx !== null}>

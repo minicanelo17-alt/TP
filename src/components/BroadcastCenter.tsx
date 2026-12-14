@@ -1,6 +1,5 @@
 "use client";
 import { OpgdInspectorBox } from "./ChildrenOpgdPanel";
-import ConsentChecks from "./ConsentChecks";
 import { useState } from "react";
 import {
   ArrowRight,
@@ -71,6 +70,7 @@ export function BroadcastModal({
         isChildrenTrip,
         childrenUnder7: isChildrenTrip && childrenUnder7,
         chaperonesCount: isChildrenTrip ? chaperonesCount : 0,
+        consent: f.consent === "on",
       };
       const [res] = await Promise.all([
         perform<{ id: number }>("createBroadcast", payload),
@@ -223,7 +223,23 @@ export function BroadcastModal({
           </Field>
         </div>
 
-        <ConsentChecks publication="Согласен(на) на публикацию маршрута в бирже заказов TransPort и передачу контактов выбранному мной перевозчику" />
+        <div className="booking-consents-box">
+          <label className="consent">
+            <input name="consentPd" type="checkbox" required />
+            <span>
+              Даю согласие на обработку персональных данных и публикацию параметров маршрута в бирже заказов TransPort. Ваши контакты открываются только выбранному перевозчику.
+            </span>
+          </label>
+          <label className="consent">
+            <input name="consentPolicy" type="checkbox" required />
+            <span>
+              Ознакомлен и согласен с{" "}
+              <a href="/privacy" target="_blank" rel="noopener noreferrer">
+                Политикой конфиденциальности и условиями сервиса
+              </a>
+            </span>
+          </label>
+        </div>
 
         {error && <Notice error>{error}</Notice>}
 

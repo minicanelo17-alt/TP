@@ -1,3 +1,1199 @@
 .owner-page{min-height:100vh;background:radial-gradient(ellipse at 50% -30%,#276143,#0b1f16 65%);color:#f7faf8;font-family:Manrope,Inter,Arial,sans-serif}.owner-header{width:min(1120px,calc(100% - 40px));margin:auto;height:78px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #34523b}.owner-logo{display:flex;align-items:center;gap:8px;font-size:23px;font-weight:800;letter-spacing:-1px}.owner-logo img{width:35px;height:35px}.owner-logo span{color:#a6ff6b}.owner-return{display:flex;align-items:center;gap:7px;color:#a9cbb0;font-size:12px}.owner-main{width:min(1050px,calc(100% - 40px));margin:48px auto;padding-bottom:80px}.owner-title span{display:flex;align-items:center;gap:6px;color:#a6ff6b;font-weight:800;font-size:11px;letter-spacing:.13em}.owner-title h1{font-size:clamp(32px,5vw,51px);margin:12px 0 8px;letter-spacing:-.05em}.owner-title p,.owner-card p{color:#a9c2ae;font-size:13px;line-height:1.7}.owner-card{background:#122b20;border:1px solid #426147;border-radius:19px;padding:28px;margin-top:27px;box-shadow:0 18px 60px #0003}.owner-card h2{font-size:21px;margin:6px 0 6px}.owner-login{max-width:490px}.owner-login>svg,.owner-card>svg{color:#a6ff6b}.owner-login form{display:grid;gap:16px;margin-top:25px}.owner-login label{display:grid;gap:8px;font-size:12px;color:#dcebdc}.owner-login input{background:#092016;border:1px solid #45634c;color:#f7faf8;border-radius:10px;height:45px;padding:0 13px;outline:none}.owner-login input:focus{border-color:#a6ff6b}.owner-login form button{border-radius:9px;background:#a6ff6b;color:#10251b;padding:12px;font-weight:800}.owner-login form button:disabled{opacity:.6}.owner-topline{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:30px;color:#b5cdb9;font-size:12px}.owner-topline strong{color:#a6ff6b}.owner-topline button{display:flex;align-items:center;gap:7px;color:#c7d9c9}.owner-list{display:grid;gap:9px;margin-top:22px}.owner-entry{display:flex;align-items:center;gap:14px;padding:12px;border:1px solid #3a5740;background:#0c2419;border-radius:12px}.owner-entry img{width:72px;height:56px;object-fit:cover;border-radius:8px}.owner-entry>div{display:grid;gap:4px;flex:1;min-width:0}.owner-entry strong{font-size:14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.owner-entry small{color:#8fad97;font-size:11px}.owner-entry button{display:flex;align-items:center;gap:6px;color:#ffd0c5;border:1px solid #ad665b66;border-radius:8px;padding:8px 11px;font-size:11px}.owner-entry button:hover{background:#ad665b22}.owner-entry button:disabled{opacity:.5}.owner-empty{padding:35px;text-align:center;color:#a0b6a4}.owner-empty svg{display:block;margin:0 auto 8px}.owner-error{display:flex;align-items:center;gap:8px;margin-top:20px;color:#ffd0c5;background:#6e2c2280;border:1px solid #df8d7b;border-radius:10px;padding:11px;font-size:12px}.owner-review p{font-size:12px;line-height:1.6;color:#c7ddc9;white-space:pre-wrap;overflow-wrap:anywhere}.owner-review>div{min-width:0}
 .owner-pricing form{display:grid;gap:16px;margin-top:20px}.owner-pricing form>label:not(.owner-promo-switch){display:grid;gap:8px;font-size:12px;font-weight:700;color:#e0efdf}.owner-pricing input[type=number]{width:min(100%,280px);height:43px;padding:0 12px;background:#0a2319;color:#f7faf8;border:1px solid #56805b;border-radius:9px;font-size:16px;font-weight:800}.owner-promo-switch{display:flex;align-items:center;gap:10px;font-size:12px;color:#dcecd9;line-height:1.5}.owner-promo-switch input{accent-color:#a6ff6b;width:18px;height:18px;flex:none}.owner-promo-count{font-size:12px;line-height:1.65;color:#aec9b2;background:#a6ff6b10;border:1px solid #a6ff6b33;padding:12px;border-radius:9px}.owner-promo-count strong{color:#a6ff6b}.owner-pricing form button{justify-self:start;border-radius:9px;background:#a6ff6b;color:#10251b;padding:11px 16px;font-size:12px;font-weight:800}.owner-pricing form button:disabled{opacity:.55}.owner-save-notice{margin-top:12px!important;color:#a6ff6b!important}
+
+.owner-pricing-fields-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.owner-promo-quick-btns {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.owner-promo-quick-btns button {
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: #143524;
+  border: 1px solid #234c35;
+  color: #cde7d6;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.owner-promo-quick-btns button:hover {
+  background: #1e4d35;
+  color: #ffffff;
+}
+
+.owner-promo-quick-btns button.active {
+  background: #a6ff6b;
+  border-color: #a6ff6b;
+  color: #0b1f16;
+}
+
+/* Блок наделения подпиской */
+.owner-grant-subscription-section {
+  margin-top: 24px;
+  border-top: 1px solid #28543b;
+  padding-top: 20px;
+}
+
+.owner-grant-head h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+  color: #ffffff;
+}
+
+.owner-grant-head p {
+  margin: 0 0 14px;
+  font-size: 12px;
+  color: #a3c4b1;
+  line-height: 1.55;
+}
+
+.owner-grant-quick-form {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+  padding: 14px;
+  border-radius: 12px;
+  background: #0a1f15;
+  border: 1px solid #1c3e2b;
+}
+
+.owner-grant-select {
+  flex: 1 1 280px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: #06150e;
+  border: 1px solid #254d37;
+  color: #f7faf8;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.owner-grant-months-select {
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: #06150e;
+  border: 1px solid #254d37;
+  color: #f7faf8;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.owner-btn-grant {
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 8px;
+  background: #a6ff6b;
+  border: 1px solid #a6ff6b;
+  color: #0b1f16;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.owner-btn-grant:hover:not(:disabled) {
+  background: #c3ff98;
+  transform: translateY(-1px);
+}
+
+.owner-btn-grant:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Таблица перевозчиков и подписок */
+.owner-carrier-subs-table-wrap {
+  overflow-x: auto;
+  border-radius: 12px;
+  border: 1px solid #204832;
+  background: #091c13;
+}
+
+.owner-carrier-subs-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  text-align: left;
+}
+
+.owner-carrier-subs-table th {
+  background: #0d281a;
+  padding: 10px 14px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #8daea0;
+  border-bottom: 1px solid #204832;
+}
+
+.owner-carrier-subs-table td {
+  padding: 10px 14px;
+  border-bottom: 1px solid #163424;
+  vertical-align: middle;
+}
+
+.owner-carrier-subs-table tr:last-child td {
+  border-bottom: none;
+}
+
+.owner-carrier-subs-table td strong {
+  display: block;
+  font-size: 12.5px;
+  color: #f7faf8;
+}
+
+.owner-carrier-subs-table td small {
+  display: block;
+  color: #7b9e8b;
+  font-size: 10.5px;
+}
+
+.owner-sub-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.owner-sub-badge.active {
+  background: rgba(166, 255, 107, 0.18);
+  border: 1px solid rgba(166, 255, 107, 0.4);
+  color: #a6ff6b;
+}
+
+.owner-sub-badge.expired {
+  background: rgba(239, 68, 68, 0.15);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
+}
+
+.owner-sub-action-chips {
+  display: inline-flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.owner-sub-action-chips button {
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #143524;
+  border: 1px solid #255038;
+  color: #cde7d6;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.owner-sub-action-chips button:hover:not(:disabled) {
+  background: #1f5237;
+  border-color: #a6ff6b;
+  color: #ffffff;
+}
+
+.owner-sub-action-chips button.danger {
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.35);
+}
+
+.owner-sub-action-chips button.danger:hover:not(:disabled) {
+  background: #471717;
+  color: #ffffff;
+}
 @media(max-width:550px){.owner-main{margin-top:30px}.owner-entry{gap:8px;padding:8px}.owner-entry img{width:50px;height:48px}.owner-entry button{font-size:0;gap:0}.owner-entry button svg{width:17px;height:17px}.owner-card{padding:20px}}
+
+/* Почта и восстановление пароля: настройки, проверка, журнал */
+.owner-mail h2{display:flex;align-items:center;gap:9px}
+.owner-mail-state{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 15px;border-radius:12px;margin:0 0 14px;border:1px solid #2c5b41;background:#10271c}
+.owner-mail-state.ok{border-color:#a6ff6b55;background:#a6ff6b10}
+.owner-mail-state.warn{border-color:#ffcf6b55;background:#ffcf6b10}
+.owner-mail-state strong{display:block;font-size:13px;color:#eafff0}
+.owner-mail-state small{display:block;margin-top:3px;font-size:11px;color:#9dbcaa;line-height:1.5}
+.owner-mail-state svg{flex-shrink:0}
+.owner-mail-state.ok svg{color:#a6ff6b}
+.owner-mail-state.warn svg{color:#ffcf6b}
+.owner-mail-warn{padding:11px 13px;border-radius:10px;border:1px solid #ffcf6b45;background:#ffcf6b10;color:#ffe6b0;font-size:12px;line-height:1.6;margin:0 0 14px}
+.owner-mail-form{display:grid;gap:13px;padding:16px;border:1px solid #1e4231;border-radius:14px;background:#0d2117;margin:0 0 16px}
+.owner-mail-form label{display:flex;flex-direction:column;gap:6px;color:#9dbcaa;font-size:11px;font-weight:700;letter-spacing:.03em}
+.owner-mail-form label small{font-weight:500;color:#84a190;font-size:10.5px;line-height:1.5;letter-spacing:0;text-transform:none}
+.owner-mail-form input,.owner-mail-form select{padding:10px 12px;border-radius:9px;border:1px solid #244833;background:#0a1a12;color:#eafff0;font-size:13px;font-weight:500;letter-spacing:0;text-transform:none}
+.owner-mail-form input:focus,.owner-mail-form select:focus{outline:none;border-color:#a6ff6b88}
+.owner-mail-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.owner-mail-providers{display:flex;gap:8px;flex-wrap:wrap}
+.owner-mail-providers button{padding:9px 14px;border-radius:9px;border:1px solid #2c5b41;background:#122b1e;color:#b9d5c3;font-size:12px;font-weight:750}
+.owner-mail-providers button.active{background:#a6ff6b;border-color:#a6ff6b;color:#0b1f16}
+.owner-mail-switch{flex-direction:row!important;align-items:flex-start;gap:9px!important;color:#b9d5c3!important;font-weight:600!important;font-size:12px!important;letter-spacing:0!important;text-transform:none!important;line-height:1.55}
+.owner-mail-switch input{width:16px;height:16px;margin-top:2px;flex-shrink:0;accent-color:#a6ff6b}
+.owner-mail-actions{display:flex;flex-wrap:wrap;gap:9px;align-items:center}
+.owner-mail-actions button{display:inline-flex;align-items:center;gap:6px;padding:10px 14px;border-radius:9px;border:1px solid #2c5b41;background:#173327;color:#d7ffc2;font-size:12px;font-weight:800}
+.owner-mail-actions button.primary{background:#a6ff6b;border-color:#a6ff6b;color:#0b1f16}
+.owner-mail-actions button:disabled{opacity:.5;cursor:not-allowed}
+.owner-mail-check{display:flex;align-items:center;gap:8px;padding:11px 13px;border-radius:10px;font-size:12px;line-height:1.55;margin:0 0 12px}
+.owner-mail-check.ok{border:1px solid #a6ff6b55;background:#a6ff6b10;color:#dcffcb}
+.owner-mail-check.bad{border:1px solid #ff6b6b55;background:#ff6b6b10;color:#ffc2c2}
+.owner-mail-lastcheck{margin:0 0 12px;font-size:11px;line-height:1.55;color:#89a794}
+.owner-mail-lastcheck b.ok{color:#a6ff6b}
+.owner-mail-lastcheck b.bad{color:#ff9d9d}
+.owner-mail-test{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:0 0 16px;padding:14px;border:1px solid #1e4231;border-radius:12px;background:#0d2117}
+.owner-mail-test label{display:flex;flex-direction:column;gap:6px;flex:1 1 220px;color:#9dbcaa;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.owner-mail-test input{width:100%;padding:10px 12px;border-radius:9px;border:1px solid #244833;background:#0a1a12;color:#eafff0;font-size:13px;font-weight:500;text-transform:none;letter-spacing:0}
+.owner-mail-test input:focus{outline:none;border-color:#a6ff6b88}
+.owner-mail-test button{display:inline-flex;align-items:center;gap:6px;padding:10px 14px;border-radius:9px;border:1px solid #a6ff6b;background:#a6ff6b;color:#0b1f16;font-size:12px;font-weight:800}
+.owner-mail-test button:disabled{opacity:.5;cursor:not-allowed}
+.owner-mail-guide{margin:0 0 18px}
+.owner-mail-guide-toggle{display:inline-flex;align-items:center;gap:8px;color:#a6ff6b;font-size:12px;font-weight:800;text-decoration:underline;text-underline-offset:3px}
+.owner-mail-guide-body{margin-top:12px;padding:16px;border:1px dashed #2c5b4166;border-radius:12px;background:#0a1a12;color:#b9d5c3;font-size:12px;line-height:1.7}
+.owner-mail-guide-body h3{color:#eafff0;font-size:13px;margin:14px 0 7px}
+.owner-mail-guide-body h3:first-child{margin-top:0}
+.owner-mail-guide-body ol,.owner-mail-guide-body ul{margin:0 0 6px;padding-left:20px;display:grid;gap:5px}
+.owner-mail-guide-body code{background:#122b1e;border:1px solid #2c5b41;border-radius:5px;padding:1px 5px;font-size:11px;color:#c9ffa8}
+.owner-mail-guide-body pre{white-space:pre-wrap;word-break:break-word;background:#081710;border:1px solid #2c5b41;border-radius:9px;padding:12px;font-size:11px;line-height:1.65;color:#c9ffa8;margin:8px 0}
+.owner-mail-guide-note{margin:12px 0 0;padding:10px 12px;border-radius:9px;background:#a6ff6b0d;border:1px solid #a6ff6b33;color:#a9c9b6;font-size:11px;line-height:1.65}
+.owner-mail-copy{display:inline-flex;align-items:center;gap:6px;margin-top:2px;padding:7px 11px;border-radius:8px;border:1px solid #2c5b41;background:#173327;color:#d7ffc2;font-size:11px;font-weight:800}
+.owner-mail-journal-title{font-size:14px;color:#eafff0;margin:18px 0 10px}
+.owner-mail-entry{display:flex;gap:14px;justify-content:space-between;align-items:flex-start}
+.owner-mail-entry p{margin:5px 0 0;color:#b7d3c1;font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+.owner-mail-entry b{color:#a6ff6b;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.18em}
+.owner-mail-status{display:inline-block;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:800;letter-spacing:.03em}
+.owner-mail-status.sent{background:#a6ff6b1a;color:#c9ffa8;border:1px solid #a6ff6b45}
+.owner-mail-status.preview{background:#ffcf6b1a;color:#ffdf9a;border:1px solid #ffcf6b45}
+.owner-mail-status.failed{background:#ff6b6b1a;color:#ffb3b3;border:1px solid #ff6b6b45}
+@media(max-width:640px){.owner-mail-grid{grid-template-columns:1fr}.owner-mail-actions button{width:100%;justify-content:center}}
+
+/* Журнал поездок и аудит сделок для владельца */
+.owner-orders-card {
+  margin-top: 28px;
+}
+
+.owner-orders-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+.owner-orders-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #ffffff;
+}
+
+.owner-orders-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.owner-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 9px;
+  background: #153224;
+  border: 1px solid #2f543d;
+  color: #cde7d6;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.owner-btn-secondary:hover:not(:disabled) {
+  background: #1c4230;
+  border-color: #a6ff6b66;
+  color: #ffffff;
+}
+
+.owner-btn-secondary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* KPI сетка */
+.owner-orders-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.owner-kpi-box {
+  padding: 16px;
+  border-radius: 14px;
+  background: #0d2318;
+  border: 1px solid #234c35;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.owner-kpi-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #8daea0;
+}
+
+.owner-kpi-box strong {
+  font-size: 26px;
+  font-weight: 800;
+  color: #f7faf8;
+  line-height: 1.1;
+}
+
+.owner-kpi-box strong small {
+  font-size: 13px;
+  font-weight: 600;
+  color: #8daea0;
+}
+
+.owner-kpi-box p {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #a3c4b1;
+}
+
+.owner-kpi-box.kpi-completed {
+  border-color: #a6ff6b44;
+  background: rgba(166, 255, 107, 0.06);
+}
+.owner-kpi-box.kpi-completed .owner-kpi-caption svg {
+  color: #a6ff6b;
+}
+
+.owner-kpi-box.kpi-paid {
+  border-color: #4ade8044;
+  background: rgba(74, 222, 128, 0.05);
+}
+.owner-kpi-box.kpi-paid .owner-kpi-caption svg {
+  color: #4ade80;
+}
+
+.owner-kpi-box.kpi-active {
+  border-color: #facc1544;
+  background: rgba(250, 204, 21, 0.05);
+}
+.owner-kpi-box.kpi-active .owner-kpi-caption svg {
+  color: #facc15;
+}
+
+.owner-kpi-box.kpi-failed {
+  border-color: #f8717144;
+  background: rgba(248, 113, 113, 0.05);
+}
+.owner-kpi-box.kpi-failed .owner-kpi-caption svg {
+  color: #f87171;
+}
+
+/* Баннер анализа причин срыва */
+.owner-failures-summary-banner {
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: rgba(248, 113, 113, 0.08);
+  border: 1px solid rgba(248, 113, 113, 0.28);
+  margin-bottom: 20px;
+}
+
+.owner-failures-summary-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #fca5a5;
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+
+.owner-failures-summary-banner p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #fecaca;
+}
+
+/* Панель фильтров */
+.owner-orders-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.owner-status-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.owner-status-tabs button {
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: #0d2217;
+  border: 1px solid #234c35;
+  color: #a3c4b1;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.owner-status-tabs button:hover {
+  background: #143524;
+  color: #ffffff;
+}
+
+.owner-status-tabs button.active {
+  background: #a6ff6b;
+  border-color: #a6ff6b;
+  color: #0b1f16;
+  font-weight: 800;
+}
+
+.owner-status-tabs button.danger.active {
+  background: #f87171;
+  border-color: #f87171;
+  color: #1a0808;
+}
+
+.owner-orders-search-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.owner-search-field {
+  position: relative;
+  flex: 1 1 280px;
+  display: flex;
+  align-items: center;
+}
+
+.owner-search-field svg {
+  position: absolute;
+  left: 12px;
+  color: #7b9e8b;
+  pointer-events: none;
+}
+
+.owner-search-field input {
+  width: 100%;
+  height: 40px;
+  padding: 0 34px 0 36px;
+  border-radius: 9px;
+  background: #0a1f15;
+  border: 1px solid #264a36;
+  color: #f7faf8;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.owner-search-field input:focus {
+  border-color: #a6ff6b88;
+}
+
+.owner-search-clear {
+  position: absolute;
+  right: 10px;
+  background: transparent;
+  border: none;
+  color: #7b9e8b;
+  cursor: pointer;
+  font-size: 12px;
+  padding: 4px;
+}
+
+.owner-orders-check-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #c2decb;
+  cursor: pointer;
+  user-select: none;
+}
+
+.owner-orders-check-filter input {
+  width: 16px;
+  height: 16px;
+  accent-color: #a6ff6b;
+}
+
+/* Список карточек сделок */
+.owner-orders-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.owner-order-card {
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: #0e261b;
+  border: 1px solid #254c37;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  transition: border-color 0.15s ease;
+}
+
+.owner-order-card.is-completed {
+  border-color: rgba(166, 255, 107, 0.4);
+  background: #102a1e;
+}
+
+.owner-order-card.is-failed {
+  border-color: rgba(248, 113, 113, 0.35);
+  background: #17241e;
+}
+
+.owner-order-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  padding-bottom: 12px;
+}
+
+.owner-order-id-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.owner-deal-id {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  font-weight: 800;
+  color: #ffffff;
+  background: #153826;
+  border: 1px solid #2f593e;
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+.owner-order-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.owner-order-status-badge.status-completed {
+  background: rgba(166, 255, 107, 0.18);
+  border: 1px solid rgba(166, 255, 107, 0.4);
+  color: #a6ff6b;
+}
+
+.owner-order-status-badge.status-paid {
+  background: rgba(74, 222, 128, 0.18);
+  border: 1px solid rgba(74, 222, 128, 0.4);
+  color: #4ade80;
+}
+
+.owner-order-status-badge.status-approved,
+.owner-order-status-badge.status-pending {
+  background: rgba(250, 204, 21, 0.18);
+  border: 1px solid rgba(250, 204, 21, 0.4);
+  color: #facc15;
+}
+
+.owner-order-status-badge.status-cancelled,
+.owner-order-status-badge.status-declined {
+  background: rgba(248, 113, 113, 0.18);
+  border: 1px solid rgba(248, 113, 113, 0.4);
+  color: #f87171;
+}
+
+.owner-opgd-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #3b82f61a;
+  border: 1px solid #3b82f644;
+  color: #93c5fd;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.owner-doc-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #a855f71a;
+  border: 1px solid #a855f744;
+  color: #d8b4fe;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.owner-order-header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.owner-order-amount {
+  font-size: 16px;
+  color: #a6ff6b;
+  font-weight: 800;
+}
+
+.owner-order-date {
+  font-size: 11px;
+  color: #8daea0;
+}
+
+/* Маршрут и контрагенты */
+.owner-order-body-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+}
+
+.owner-order-route-block h3 {
+  margin: 0 0 6px;
+  font-size: 17px;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.owner-order-route-details {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: #c2decb;
+}
+
+.owner-order-route-details span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.owner-order-notes {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #a3c4b1;
+  background: rgba(0, 0, 0, 0.2);
+  padding: 6px 10px;
+  border-radius: 8px;
+}
+
+.owner-order-parties-block {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.owner-party-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11.5px;
+  background: #091c13;
+  border: 1px solid #1c3e2c;
+  padding: 10px 12px;
+  border-radius: 10px;
+}
+
+.owner-party-label {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: #7b9e8b;
+  margin-bottom: 2px;
+}
+
+.owner-party-col strong {
+  font-size: 12.5px;
+  color: #ffffff;
+}
+
+.owner-party-col a {
+  color: #a6ff6b;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.owner-party-col small {
+  color: #8daea0;
+}
+
+.owner-party-col i {
+  color: #9cbca8;
+  font-style: normal;
+}
+
+/* Блок причины срыва */
+.owner-failure-reason-box {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(248, 113, 113, 0.1);
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.owner-failure-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #f87171;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.owner-failure-text {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #fecaca;
+}
+
+/* Блок завершённой поездки */
+.owner-completed-box {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(166, 255, 107, 0.08);
+  border: 1px solid rgba(166, 255, 107, 0.3);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.owner-completed-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #a6ff6b;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.owner-completed-head small {
+  color: #8daea0;
+  margin-left: auto;
+  font-weight: 500;
+}
+
+.owner-order-review-card {
+  background: #091e14;
+  border: 1px solid #1f4530;
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.owner-review-stars-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.owner-review-overall {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #a6ff6b;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.owner-review-breakdown {
+  font-size: 11px;
+  color: #a3c4b1;
+}
+
+.owner-review-breakdown b {
+  color: #ffffff;
+}
+
+.owner-review-text {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #d1ebd8;
+  font-style: italic;
+}
+
+.owner-order-pending-review {
+  margin: 0;
+  font-size: 11.5px;
+  color: #8daea0;
+  font-style: italic;
+}
+
+/* Футер карточки */
+.owner-order-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  padding-top: 10px;
+}
+
+.owner-btn-expand-chat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: 1px solid #234c35;
+  color: #c2decb;
+  padding: 6px 12px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.owner-btn-expand-chat:hover {
+  background: #143524;
+  color: #ffffff;
+}
+
+.owner-order-admin-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.owner-act-btn {
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: #143224;
+  border: 1px solid #28543b;
+  color: #c2decb;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.owner-act-btn:hover:not(:disabled) {
+  background: #1b4230;
+  color: #ffffff;
+}
+
+.owner-act-btn.success {
+  background: rgba(166, 255, 107, 0.18);
+  border-color: rgba(166, 255, 107, 0.45);
+  color: #a6ff6b;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.owner-act-btn.success:hover:not(:disabled) {
+  background: #a6ff6b;
+  color: #0b1f16;
+}
+
+.owner-act-btn.danger {
+  color: #fca5a5;
+  border-color: rgba(248, 113, 113, 0.3);
+}
+.owner-act-btn.danger:hover:not(:disabled) {
+  background: #471919;
+  color: #ffffff;
+}
+
+.owner-act-btn.icon-only {
+  padding: 6px 8px;
+  color: #f87171;
+}
+
+.owner-act-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Развёрнутый чат */
+.owner-expanded-chat-box {
+  background: #081710;
+  border: 1px solid #1a3827;
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.owner-expanded-chat-head {
+  font-size: 11.5px;
+  color: #a3c4b1;
+  border-bottom: 1px solid #1a3827;
+  padding-bottom: 6px;
+}
+
+.owner-expanded-msg-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 380px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.owner-msg-row {
+  padding: 10px 12px;
+  border-radius: 9px;
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.owner-msg-row.role-carrier {
+  background: rgba(166, 255, 107, 0.08);
+  border-left: 3px solid #a6ff6b;
+}
+
+.owner-msg-row.role-customer {
+  background: rgba(59, 130, 246, 0.08);
+  border-left: 3px solid #60a5fa;
+}
+
+.owner-msg-row.role-system {
+  background: rgba(255, 255, 255, 0.04);
+  border-left: 3px solid #94a3b8;
+}
+
+.owner-msg-author {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: #8daea0;
+}
+
+.owner-msg-author b {
+  color: #ffffff;
+}
+
+.owner-msg-body {
+  margin: 0;
+  line-height: 1.5;
+  color: #d1ebd8;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.owner-msg-invoice-tag {
+  margin-top: 4px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(166, 255, 107, 0.12);
+  border: 1px solid rgba(166, 255, 107, 0.3);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+}
+
+.owner-msg-invoice-tag strong {
+  color: #a6ff6b;
+  font-size: 12px;
+}
+
+.owner-msg-file-tag {
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  font-size: 11px;
+  color: #e2f2e6;
+  width: fit-content;
+}
+
+.owner-msg-file-tag a {
+  color: #a6ff6b;
+  text-decoration: underline;
+  margin-left: 4px;
+}
+
+.owner-no-msgs {
+  margin: 0;
+  font-size: 11.5px;
+  color: #7b9e8b;
+  font-style: italic;
+}
+
+/* Раздел биржи тендеров */
+.owner-tenders-section-wrap {
+  margin-top: 24px;
+  border-top: 1px solid #234c35;
+  padding-top: 16px;
+}
+
+.owner-tenders-toggle-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: #0f271c;
+  border: 1px solid #244c35;
+  color: #a6ff6b;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  text-align: left;
+}
+
+.owner-tenders-toggle-btn:hover {
+  background: #143525;
+}
+
+.owner-tenders-content {
+  margin-top: 12px;
+}
+
+.owner-tenders-intro {
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: #9cbca8;
+  margin-bottom: 12px;
+}
+
+.owner-tenders-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+}
+
+.owner-tender-item {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #081a11;
+  border: 1px solid #1f422e;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.owner-tender-item.is-open {
+  border-color: #a6ff6b44;
+}
+
+.owner-tender-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.owner-tender-top strong {
+  font-size: 13px;
+  color: #ffffff;
+}
+
+.tender-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+}
+.tender-pill.open {
+  background: #a6ff6b22;
+  color: #a6ff6b;
+}
+.tender-pill.closed {
+  background: #64748b22;
+  color: #94a3b8;
+}
+
+.owner-tender-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+  color: #a3c4b1;
+}
+
+.owner-tender-contact {
+  font-size: 10.5px;
+  color: #8daea0;
+  border-top: 1px solid #1a3827;
+  padding-top: 4px;
+}
+
+.owner-tender-contact p {
+  margin: 2px 0 0;
+  color: #c2decb;
+  font-style: italic;
+}
+
+@media (max-width: 900px) {
+  .owner-orders-kpi-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .owner-order-body-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 580px) {
+  .owner-orders-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+  .owner-order-parties-block {
+    grid-template-columns: 1fr;
+  }
+}
+

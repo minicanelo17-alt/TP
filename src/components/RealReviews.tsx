@@ -1,197 +1,511 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { BadgeCheck, CircleAlert, MessageSquareText, Star, Trash2 } from "lucide-react";
+import {
+  ArrowRight,
+  CheckCircle2,
+  CircleAlert,
+  Edit3,
+  LogIn,
+  MessageSquareText,
+  Star,
+  Trash2,
+  UserCheck,
+} from "lucide-react";
 
-const criteria = [
-  ["cleanliness", "Чистота салона"],
-  ["driving", "Комфортное вождение"],
-  ["politeness", "Вежливый водитель"],
-  ["punctuality", "Своевременная подача"],
-] as const;
-type Criterion = (typeof criteria)[number][0];
-type Scores = Record<Criterion, number>;
-type Review = Scores & {
-  id: string; name: string; comment: string; createdAt: string;
-  edited: boolean; tripConfirmed: boolean; mine: boolean;
+type Review = {
+  id: string;
+  name: string;
+  cleanliness: number;
+  driving: number;
+  politeness: number;
+  punctuality: number;
+  overall: number;
+  comment: string;
+  createdAt: string;
+  isMine?: boolean;
 };
-type Data = {
-  reviews: Review[]; averages: Scores; rating: number; count: number;
-  distribution: { stars: number; count: number }[];
-  viewer: "guest" | "customer" | "carrier"; canReview: boolean; myTripConfirmed: boolean;
+
+type ReviewData = {
+  reviews: Review[];
+  averages: {
+    cleanliness: number;
+    driving: number;
+    politeness: number;
+    punctuality: number;
+    overall: number;
+  };
+  count: number;
+  canReview: boolean;
+  userRole: "customer" | "carrier" | null;
+  isLoggedIn: boolean;
+  myReview: string | null;
+  myReviewData: {
+    cleanliness: number;
+    driving: number;
+    politeness: number;
+    punctuality: number;
+    comment: string;
+  } | null;
 };
 
-const empty: Scores = { cleanliness: 0, driving: 0, politeness: 0, punctuality: 0 };
-const scoreWords = ["", "Плохо", "Ниже ожиданий", "Нормально", "Хорошо", "Отлично"];
-const decimal = (value: number) => value.toFixed(1).replace(".", ",");
-const plural = (n: number, forms: [string, string, string]) =>
-  forms[n % 10 === 1 && n % 100 !== 11 ? 0 : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 1 : 2];
+const CRITERIA = [
+  {
+    key: "cleanliness" as const,
+    label: "Чистота автобуса и салона",
+    hint: "Ухоженность кресел, окон, отсутствие мусора",
+  },
+  {
+    key: "driving" as const,
+    label: "Комфортное и безопасное вождение",
+    hint: "Плавность хода, соблюдение ПДД и скоростного режима",
+  },
+  {
+    key: "politeness" as const,
+    label: "Вежливость и сервис водителя",
+    hint: "Помощь с багажом, корректное общение, сервис",
+  },
+  {
+    key: "punctuality" as const,
+    label: "Своевременная подача и точность",
+    hint: "Прибытие без опозданий к назначенному времени",
+  },
+];
 
-async function fetchReviews(carrierId: number) {
-  const response = await fetch(`/api/reviews?carrierId=${carrierId}`, { cache: "no-store" });
-  if (!response.ok) throw new Error("Не удалось загрузить отзывы.");
-  return await response.json() as Data;
+const SCORE_LABELS: Record<number, string> = {
+  1: "Ужасно (1/5)",
+  2: "Плохо (2/5)",
+  3: "Нормально (3/5)",
+  4: "Хорошо (4/5)",
+  5: "Отлично (5/5)",
+};
+
+interface StarRatingProps {
+  value: number;
+  onChange: (score: number) => void;
+  label: string;
 }
 
-function StarPicker({ name, label, value, onChange, disabled }: {
-  name: Criterion; label: string; value: number; onChange: (value: number) => void; disabled: boolean;
-}) {
-  const [hover, setHover] = useState(0);
-  const shown = hover || value;
+function StarRatingSelector({ value, onChange, label }: StarRatingProps) {
+  const [hovered, setHovered] = useState<number | null>(null);
+  const activeScore = hovered ?? value;
+
   return (
-    <fieldset className="star-picker" disabled={disabled}>
-      <legend>{label}</legend>
-      <div className="star-picker-row" onMouseLeave={() => setHover(0)}>
-        {[1, 2, 3, 4, 5].map((score) => (
-          <label key={score} className={score <= shown ? "on" : ""} onMouseEnter={() => setHover(score)}>
-            <input type="radio" name={name} value={score} checked={value === score} required
-              onChange={() => onChange(score)} aria-label={`${label}: ${score} из 5`} />
-            <Star size={22} fill={score <= shown ? "currentColor" : "none"} strokeWidth={1.8} />
-          </label>
-        ))}
-        <span className="star-picker-word">{shown ? scoreWords[shown] : "Не выбрано"}</span>
-      </div>
-    </fieldset>
+    <div className="real-star-selector" role="group" aria-label={label}>
+      {[1, 2, 3, 4, 5].map((score) => {
+        const isFilled = score <= activeScore;
+        return (
+          <button
+            key={score}
+            type="button"
+            className={`real-star-btn ${isFilled ? "is-active" : ""}`}
+            onClick={() => onChange(score)}
+            onMouseEnter={() => setHovered(score)}
+            onMouseLeave={() => setHovered(null)}
+            aria-label={`${label}: ${score} из 5 звёзд`}
+            aria-pressed={value === score}
+          >
+            <Star
+              size={20}
+              fill={isFilled ? "currentColor" : "none"}
+              strokeWidth={isFilled ? 0 : 1.75}
+            />
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
-export default function RealReviews({ carrierId, onChanged, formOnly = false }: {
+export default function RealReviews({
+  carrierId,
+  onReviewChanged,
+}: {
   carrierId: number;
-  onChanged?: (summary: { rating: number; count: number }) => void;
-  /** Compact mode for the deal chat: only the rating form, without the summary and other reviews. */
-  formOnly?: boolean;
+  onReviewChanged?: () => void;
 }) {
-  const [data, setData] = useState<Data | null>(null);
-  const [scores, setScores] = useState<Scores>(empty);
-  const [comment, setComment] = useState("");
-  const [editing, setEditing] = useState(false);
+  const [data, setData] = useState<ReviewData | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [isEditing, setIsEditing] = useState(false);
 
-  const apply = useCallback((next: Data) => {
-    setData(next);
-    const mine = next.reviews.find((review) => review.mine);
-    setScores(mine ? { cleanliness: mine.cleanliness, driving: mine.driving, politeness: mine.politeness, punctuality: mine.punctuality } : empty);
-    setComment(mine?.comment ?? "");
-    setEditing(!mine);
-  }, []);
-  const load = useCallback(async () => apply(await fetchReviews(carrierId)), [apply, carrierId]);
+  // Form ratings state
+  const [scores, setScores] = useState({
+    cleanliness: 5,
+    driving: 5,
+    politeness: 5,
+    punctuality: 5,
+  });
+  const [comment, setComment] = useState("");
+
+  const load = useCallback(async () => {
+    try {
+      const response = await fetch(`/api/reviews?carrierId=${carrierId}`, {
+        cache: "no-store",
+      });
+      if (!response.ok) throw new Error("Не удалось загрузить отзывы.");
+      const json = (await response.json()) as ReviewData;
+      setData(json);
+
+      if (json.myReviewData) {
+        setScores({
+          cleanliness: json.myReviewData.cleanliness,
+          driving: json.myReviewData.driving,
+          politeness: json.myReviewData.politeness,
+          punctuality: json.myReviewData.punctuality,
+        });
+        setComment(json.myReviewData.comment || "");
+      } else {
+        setScores({ cleanliness: 5, driving: 5, politeness: 5, punctuality: 5 });
+        setComment("");
+        setIsEditing(false);
+      }
+    } catch {
+      setError("Не удалось загрузить отзывы.");
+    } finally {
+      setLoading(false);
+    }
+  }, [carrierId]);
 
   useEffect(() => {
-    let alive = true;
-    fetchReviews(carrierId)
-      .then((next) => { if (alive) apply(next); })
-      .catch(() => { if (alive) setError("Не удалось загрузить отзывы."); });
-    return () => { alive = false; };
-  }, [apply, carrierId]);
+    load();
+  }, [load]);
 
-  const send = async (method: "POST" | "DELETE", body: object, done: string) => {
-    setBusy(true); setError(""); setMessage("");
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    setMessage("");
+
     try {
-      const response = await fetch("/api/reviews", { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || "Не удалось сохранить отзыв.");
+      const response = await fetch("/api/reviews", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          carrierId,
+          cleanliness: scores.cleanliness,
+          driving: scores.driving,
+          politeness: scores.politeness,
+          punctuality: scores.punctuality,
+          comment: comment.trim(),
+        }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || "Не удалось сохранить отзыв.");
       await load();
-      onChanged?.({ rating: result.rating, count: result.count });
-      setMessage(done);
+      setIsEditing(false);
+      setMessage(body.message || "Спасибо! Ваш отзыв сохранён.");
+      onReviewChanged?.();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Не удалось сохранить отзыв.");
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const missing = criteria.find(([key]) => !scores[key]);
-    if (missing) { setError(`Поставьте оценку: «${missing[1]}».`); return; }
-    if (comment.trim().length < 10) { setError("Напишите комментарий хотя бы из 10 символов."); return; }
-    void send("POST", { carrierId, ...scores, comment }, mine ? "Отзыв обновлён." : "Спасибо! Ваша оценка опубликована.");
+  const handleDelete = async () => {
+    if (!window.confirm("Удалить ваш отзыв и оценки об этом перевозчике?")) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const response = await fetch("/api/reviews", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ carrierId }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || "Не удалось удалить отзыв.");
+      await load();
+      setIsEditing(false);
+      setMessage("Ваш отзыв удалён.");
+      onReviewChanged?.();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Не удалось удалить отзыв.");
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const mine = data?.reviews.find((review) => review.mine);
-  const overall = criteria.every(([key]) => scores[key])
-    ? criteria.reduce((sum, [key]) => sum + scores[key], 0) / criteria.length : 0;
-  const returnTo = `/account?role=customer&mode=login&next=${encodeURIComponent(`/?carrier=${carrierId}&tab=reviews`)}`;
+  const liveAverage = (
+    (scores.cleanliness +
+      scores.driving +
+      scores.politeness +
+      scores.punctuality) /
+    4
+  )
+    .toFixed(1)
+    .replace(".", ",");
 
-  return <div className={`real-reviews${formOnly ? " real-reviews-compact" : ""}`}>
-    {!formOnly && <div className="real-reviews-heading"><MessageSquareText size={20} /><div><h4>Оценки заказчиков</h4><small>Ставят только зарегистрированные заказчики · один отзыв на перевозчика</small></div></div>}
+  const hasMyReview = Boolean(data?.myReview);
+  const showForm = data?.canReview && (!hasMyReview || isEditing);
 
-    {!data && !error && <p className="real-no-reviews">Загружаем отзывы…</p>}
-
-    {data && <>
-      {!formOnly && <><div className="real-summary">
-        <div className="real-summary-score">
-          <strong>{data.count ? decimal(data.rating / 10) : "—"}</strong>
-          <span className="real-summary-stars" aria-hidden="true">
-            {[1, 2, 3, 4, 5].map((s) => <Star key={s} size={15} fill={data.rating / 10 >= s - 0.25 ? "currentColor" : "none"} />)}
-          </span>
-          <small>{data.count ? `${data.count} ${plural(data.count, ["оценка", "оценки", "оценок"])}` : "Пока нет оценок"}</small>
+  return (
+    <div className="real-reviews">
+      <div className="real-reviews-heading">
+        <div className="real-reviews-heading-left">
+          <MessageSquareText size={22} />
+          <div>
+            <h4>Оценки и отзывы заказчиков</h4>
+            <small>
+              Реальные оценки зарегистрированных пользователей TransPort по 4
+              критериям
+            </small>
+          </div>
         </div>
-        <div className="real-summary-bars">
-          {data.distribution.map(({ stars, count }) => (
-            <div key={stars}><span>{stars} ★</span><i><b style={{ width: data.count ? `${(count / data.count) * 100}%` : 0 }} /></i><em>{count}</em></div>
-          ))}
-        </div>
+        {data && data.count > 0 && (
+          <div className="real-reviews-score-badge">
+            <Star size={16} fill="currentColor" />
+            <span>{data.averages.overall.toFixed(1).replace(".", ",")} из 5</span>
+            <small>({data.count})</small>
+          </div>
+        )}
       </div>
 
-      <div className="real-rating-grid">{criteria.map(([key, label]) => <div key={key}><span>{label}</span><strong><Star size={14} fill="currentColor" /> {data.count ? decimal(data.averages[key]) : "—"}</strong></div>)}</div></>}
+      {loading && <p className="real-no-reviews">Загружаем оценки перевозчика…</p>}
 
-      {data.canReview ? (
-        editing ? (
-          <form onSubmit={submit} className="real-review-form" noValidate>
-            {!formOnly && <h4>{mine ? "Изменить мою оценку" : "Оцените перевозчика"}</h4>}
-            {data.myTripConfirmed && !formOnly && <p className="real-trip-note"><BadgeCheck size={15} /> Вы подтвердили поездку с этим перевозчиком — отзыв получит отметку «Поездка подтверждена».</p>}
-            <div className="real-review-fields">
-              {criteria.map(([key, label]) => (
-                <StarPicker key={key} name={key} label={label} value={scores[key]} disabled={busy}
-                  onChange={(value) => { setScores((current) => ({ ...current, [key]: value })); setError(""); }} />
+      {data && (
+        <>
+          {/* Сводка по критериям */}
+          {data.count > 0 && (
+            <div className="real-rating-grid">
+              {CRITERIA.map((criterion) => {
+                const val = data.averages[criterion.key];
+                return (
+                  <div key={criterion.key} className="real-rating-card">
+                    <span>{criterion.label}</span>
+                    <strong>
+                      <Star size={14} fill="currentColor" />
+                      {val > 0 ? val.toFixed(1).replace(".", ",") : "—"}
+                    </strong>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Список отзывов */}
+          {data.reviews.length > 0 ? (
+            <div className="real-review-list">
+              {data.reviews.map((rev) => (
+                <article
+                  key={rev.id}
+                  className={`real-review-item ${rev.isMine ? "is-mine" : ""}`}
+                >
+                  <div className="real-review-meta">
+                    <div className="real-review-author">
+                      <UserCheck size={16} className="text-[#a6ff6b]" />
+                      <b>{rev.name}</b>
+                      {rev.isMine && (
+                        <span className="real-review-badge">Ваш отзыв</span>
+                      )}
+                    </div>
+                    <time className="real-review-time">
+                      {new Date(rev.createdAt).toLocaleDateString("ru-RU", {
+                        day: "numeric",
+                        month: "long",
+                        year: "numeric",
+                      })}
+                    </time>
+                  </div>
+
+                  <div className="real-review-stars-row">
+                    <span className="real-review-stars">
+                      <Star size={14} fill="currentColor" />
+                      {rev.overall.toFixed(1).replace(".", ",")}
+                    </span>
+                    <div className="real-review-scores-chips">
+                      <span className="real-review-score-chip">
+                        Чистота: <b>{rev.cleanliness}</b>
+                      </span>
+                      <span className="real-review-score-chip">
+                        Вождение: <b>{rev.driving}</b>
+                      </span>
+                      <span className="real-review-score-chip">
+                        Сервис: <b>{rev.politeness}</b>
+                      </span>
+                      <span className="real-review-score-chip">
+                        Подача: <b>{rev.punctuality}</b>
+                      </span>
+                    </div>
+                  </div>
+
+                  {rev.comment && (
+                    <p className="real-review-comment">{rev.comment}</p>
+                  )}
+
+                  {rev.isMine && !isEditing && (
+                    <div className="mt-1 flex items-center gap-3">
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1.5 text-xs font-bold text-[#a6ff6b] hover:underline"
+                        onClick={() => {
+                          setIsEditing(true);
+                          setMessage("");
+                          setError("");
+                        }}
+                      >
+                        <Edit3 size={13} /> Редактировать мою оценку
+                      </button>
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1 text-xs text-[#ffb8b0] hover:underline"
+                        onClick={handleDelete}
+                        disabled={busy}
+                      >
+                        <Trash2 size={13} /> Удалить отзыв
+                      </button>
+                    </div>
+                  )}
+                </article>
               ))}
             </div>
-            {overall > 0 && <p className="real-overall">Итоговая оценка: <b>{decimal(overall)} из 5</b></p>}
-            <label>Ваш комментарий
-              <textarea name="comment" minLength={10} maxLength={2000} rows={3} required value={comment} disabled={busy}
-                onChange={(event) => { setComment(event.target.value); setError(""); }}
-                placeholder="Расскажите о поездке: что понравилось и что можно улучшить" />
-              <small className="real-counter">{comment.trim().length} / 2000</small>
-            </label>
-            <div className="real-form-actions">
-              <button disabled={busy} type="submit">{busy ? "Сохраняем…" : mine ? "Сохранить изменения" : "Опубликовать оценку"}</button>
-              {mine && <button type="button" className="real-ghost" disabled={busy} onClick={() => { void load(); setEditing(false); setError(""); }}>Отмена</button>}
+          ) : (
+            <p className="real-no-reviews">
+              У этого перевозчика пока нет опубликованных оценок.
+              {data.canReview
+                ? " Вы можете стать первым, кто оценит качество поездки!"
+                : " Войдите как заказчик, чтобы поставить первую оценку."}
+            </p>
+          )}
+
+          {/* Форма отзыва или приглашение ко входу */}
+          {showForm ? (
+            <form className="real-review-form-box" onSubmit={handleSubmit}>
+              <div className="real-review-form-header">
+                <h4>
+                  {hasMyReview
+                    ? "Редактирование вашей оценки"
+                    : "Поставить оценку перевозчику"}
+                </h4>
+                <div className="real-review-overall-live">
+                  <Star size={15} fill="currentColor" />
+                  <span>Общий балл: {liveAverage} из 5</span>
+                </div>
+              </div>
+
+              <div className="real-criteria-stack">
+                {CRITERIA.map((criterion) => {
+                  const score = scores[criterion.key];
+                  return (
+                    <div key={criterion.key} className="real-criterion-row">
+                      <div className="real-criterion-title">
+                        <span>{criterion.label}</span>
+                        <span className="real-criterion-score-label">
+                          {SCORE_LABELS[score]}
+                        </span>
+                      </div>
+                      <StarRatingSelector
+                        value={score}
+                        label={criterion.label}
+                        onChange={(newScore) =>
+                          setScores((prev) => ({ ...prev, [criterion.key]: newScore }))
+                        }
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+
+              <label className="real-review-textarea-label">
+                <span>Ваш комментарий (по желанию)</span>
+                <textarea
+                  rows={3}
+                  maxLength={2000}
+                  value={comment}
+                  onChange={(event) => setComment(event.target.value)}
+                  placeholder="Расскажите о впечатлениях: состояние автобуса, пунктуальность, общение с водителем и соблюдение маршрута..."
+                />
+                <span className="real-review-counter">{comment.length} / 2000</span>
+              </label>
+
+              <p style={{ margin: "2px 0 0", fontSize: "11px", color: "#8aa995", lineHeight: 1.5 }}>
+                Нажимая кнопку, вы подтверждаете достоверность отзыва и даёте согласие на обработку персональных данных и публикацию отзыва в соответствии с{" "}
+                <a href="/privacy" target="_blank" rel="noopener noreferrer" style={{ color: "#a6ff6b", textDecoration: "underline" }}>
+                  Политикой конфиденциальности
+                </a>.
+              </p>
+
+              <div className="real-review-form-actions">
+                <button
+                  type="submit"
+                  className="real-review-submit-btn"
+                  disabled={busy}
+                >
+                  <Star size={15} fill="currentColor" />
+                  {busy
+                    ? "Сохраняем…"
+                    : hasMyReview
+                      ? "Обновить оценку"
+                      : "Опубликовать отзыв"}
+                </button>
+
+                {hasMyReview && isEditing && (
+                  <button
+                    type="button"
+                    className="real-review-cancel-btn"
+                    onClick={() => {
+                      setIsEditing(false);
+                      setError("");
+                    }}
+                    disabled={busy}
+                  >
+                    Отмена
+                  </button>
+                )}
+
+                {hasMyReview && (
+                  <button
+                    type="button"
+                    className="real-review-delete-btn"
+                    onClick={handleDelete}
+                    disabled={busy}
+                  >
+                    <Trash2 size={14} /> Удалить отзыв
+                  </button>
+                )}
+              </div>
+            </form>
+          ) : !data.isLoggedIn ? (
+            <div className="real-review-auth-card">
+              <div>
+                <p>
+                  <b>Хотите оценить перевозчика?</b>
+                </p>
+                <p className="text-xs text-[#a3c3b2]">
+                  Оценки и отзывы могут оставлять зарегистрированные заказчики
+                  TransPort.
+                </p>
+              </div>
+              <a
+                href="/account?mode=login&role=customer"
+                className="real-review-auth-link"
+              >
+                <LogIn size={15} /> Войти как заказчик <ArrowRight size={14} />
+              </a>
             </div>
-          </form>
-        ) : (
-          <div className="real-mine-actions">
-            <span>Вы уже оценили этого перевозчика.</span>
-            <button type="button" onClick={() => { setEditing(true); setMessage(""); }}>Изменить оценку</button>
-            <button type="button" className="real-ghost" disabled={busy}
-              onClick={() => { if (window.confirm("Удалить вашу оценку и отзыв?")) void send("DELETE", { carrierId }, "Ваш отзыв удалён."); }}>
-              <Trash2 size={14} /> Удалить
-            </button>
-          </div>
-        )
-      ) : data.viewer === "carrier" ? (
-        <div className="real-review-login">Оценки ставят заказчики. В аккаунте перевозчика оценивать компании нельзя.</div>
-      ) : (
-        <div className="real-review-login">Чтобы поставить оценку, <a href={returnTo}>войдите как заказчик</a> или <a href={`/account?role=customer&next=${encodeURIComponent(`/?carrier=${carrierId}&tab=reviews`)}`}>зарегистрируйтесь</a> — это бесплатно.</div>
+          ) : data.userRole === "carrier" ? (
+            <div className="real-review-carrier-notice">
+              Вы вошли в аккаунт перевозчика. Публиковать отзывы и оценки могут
+              только заказчики.
+            </div>
+          ) : null}
+        </>
       )}
 
-      {error && <p className="real-review-error" role="alert"><CircleAlert size={15} />{error}</p>}
-      {message && <p className="real-review-success" role="status">{message}</p>}
-
-      {formOnly ? null : data.reviews.length ? <div className="real-review-list">{data.reviews.map((review) => (
-        <article key={review.id} className={review.mine ? "mine" : ""}>
-          <div><b>{review.name}{review.mine && <em> · ваш отзыв</em>}</b><time>{new Date(review.createdAt).toLocaleDateString("ru-RU")}{review.edited ? " · изменён" : ""}</time></div>
-          <span className="real-review-stars">
-            {[1, 2, 3, 4, 5].map((s) => <Star key={s} size={13} fill={(review.cleanliness + review.driving + review.politeness + review.punctuality) / 4 >= s - 0.25 ? "currentColor" : "none"} />)}
-            <b>{decimal((review.cleanliness + review.driving + review.politeness + review.punctuality) / 4)}</b>
-            {review.tripConfirmed && <small className="real-trip-badge"><BadgeCheck size={12} /> Поездка подтверждена</small>}
-          </span>
-          <ul className="real-review-scores">{criteria.map(([key, label]) => <li key={key}>{label}: <b>{review[key]}</b></li>)}</ul>
-          <p>{review.comment}</p>
-        </article>
-      ))}</div> : <p className="real-no-reviews">Пока никто не оценил этого перевозчика. Ваш отзыв может стать первым.</p>}
-    </>}
-
-    {!data && error && <p className="real-review-error" role="alert"><CircleAlert size={15} />{error}</p>}
-  </div>;
+      {error && (
+        <p className="real-review-error" role="alert">
+          <CircleAlert size={16} /> {error}
+        </p>
+      )}
+      {message && (
+        <p className="real-review-success" role="status">
+          <CheckCircle2 size={16} /> {message}
+        </p>
+      )}
+    </div>
+  );
 }

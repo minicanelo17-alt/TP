@@ -13,7 +13,7 @@ import {
 import { publishApprovedCarrier } from "@/lib/carrier-publish";
 import { ALL_CHILDREN_EQUIPMENT_KEYS } from "@/lib/children-opgd";
 import { AMENITIES, normalizeCityList } from "@/lib/types";
-import { hasConsent, hasPublicationConsent, recordConsent } from "@/lib/consent";
+import { getShared, saveShared } from "@/lib/platform-store";
 
 export const dynamic = "force-dynamic";
 const respond = (body: object, status = 200) =>
@@ -54,10 +54,24 @@ function sanitizePhotos(raw: unknown, extraUrl?: string): string[] {
 
 async function syncIfApproved(userId: string, email: string) {
   const [profile] = await db.select().from(carrierProfiles).where(eq(carrierProfiles.userId, userId)).limit(1);
-  if (!profile || profile.status !== "approved" || !profile.cities?.length) return;
-  const vehicles = await db.select().from(carrierVehicles).where(eq(carrierVehicles.userId, userId));
-  if (!vehicles.length) return;
-  await publishApprovedCarrier(profile, vehicles, email, profile.cities);
+  if (!profile) return;
+
+  const state = await getShared();
+  const existing = state.carriers.find(
+    (c) => c.ownerUserId === userId || (profile.inn && c.inn === profile.inn),
+  );
+
+  if (existing) {
+    existing.unavailableDates = Array.isArray(profile.unavailableDates)
+      ? profile.unavailableDates
+      : [];
+    await saveShared(state);
+  } else if (profile.status === "approved" && profile.cities?.length) {
+    const vehicles = await db.select().from(carrierVehicles).where(eq(carrierVehicles.userId, userId));
+    if (vehicles.length) {
+      await publishApprovedCarrier(profile, vehicles, email, profile.cities);
+    }
+  }
 }
 
 export async function GET() {
@@ -171,9 +185,6 @@ export async function POST(request: Request) {
       }
 
       const [existing] = await db.select().from(carrierProfiles).where(eq(carrierProfiles.userId, user.id)).limit(1);
-      if (!existing && (!hasConsent(fields) || !hasPublicationConsent(fields))) {
-        return respond({ error: "Отметьте согласие на обработку персональных данных, с Политикой конфиденциальности и на размещение сведений о компании." }, 400);
-      }
       const nextStatus = existing?.status === "approved"
         ? "approved"
         : existing?.status === "pending_review"
@@ -265,7 +276,6 @@ export async function POST(request: Request) {
         }
       }
 
-      if (!existing) await recordConsent(request, "carrier_profile", { userId: user.id, email: user.email }, ["company_publication"]);
       await syncIfApproved(user.id, user.email);
       return respond({ ok: true });
     }

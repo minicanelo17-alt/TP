@@ -38,12 +38,14 @@ export function CarrierCard({
   saved,
   onSave,
   onOpen,
+  onOpenReviews,
   priority = false,
 }: {
   c: Carrier;
   saved: boolean;
   onSave: () => void;
   onOpen: () => void;
+  onOpenReviews?: () => void;
   priority?: boolean;
 }) {
   return (
@@ -96,19 +98,29 @@ export function CarrierCard({
             {c.name}
             {c.verified && <Verified />}
           </button>
-          <span className="rating">
+          <button
+            type="button"
+            onClick={onOpenReviews || onOpen}
+            className="rating cursor-pointer hover:opacity-85 transition-opacity"
+            title="Оценки и отзывы перевозчика"
+          >
             <Star size={13} fill="currentColor" />
             {c.rating ? ratingText(c.rating) : "Новый"}
-          </span>
+          </button>
         </div>
         <div className="carrier-model">
           {c.model}
           <i /> {c.year} г.
-          <span className="card-reviews">
+          <button
+            type="button"
+            onClick={onOpenReviews || onOpen}
+            className="card-reviews cursor-pointer hover:underline text-left"
+            title="Посмотреть отзывы или поставить оценку перевозчику"
+          >
             {c.reviews
               ? `${c.reviews} ${plural(c.reviews, ["отзыв", "отзыва", "отзывов"])}`
-              : "Новый перевозчик"}
-          </span>
+              : "Оценить перевозчика"}
+          </button>
         </div>
         <div className="vehicle-specs">
           {c.kind === "bus" && c.busClass && <span><BusFront size={14} />{BUS_CLASSES[c.busClass]}</span>}
@@ -182,6 +194,7 @@ export default function Catalog({
   favorites,
   onFavorite,
   onOpen,
+  onOpenReviews,
   onOpenBroadcast,
   favoriteMode = false,
   onSearchPage,
@@ -194,6 +207,7 @@ export default function Catalog({
   favorites: number[];
   onFavorite: (id: number) => void;
   onOpen: (c: Carrier) => void;
+  onOpenReviews?: (c: Carrier) => void;
   onOpenBroadcast?: () => void;
   favoriteMode?: boolean;
   onSearchPage: () => void;
@@ -563,6 +577,7 @@ export default function Catalog({
                   saved={favorites.includes(c.id)}
                   onSave={() => onFavorite(c.id)}
                   onOpen={() => onOpen(c)}
+                  onOpenReviews={onOpenReviews ? () => onOpenReviews(c) : undefined}
                 />
               ))}
             </div>

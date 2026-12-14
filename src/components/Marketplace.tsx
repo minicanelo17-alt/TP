@@ -16,7 +16,6 @@ import {
   ShieldCheck,
   UserRound,
   X,
-  Star,
 } from "lucide-react";
 import type { PublicUser } from "@/lib/auth";
 import {
@@ -43,7 +42,6 @@ import { SupportDialog } from "./AccountSupport";
 import { AdminArea, PartnerArea, type AdminData } from "./PartnerArea";
 import PreviewRoleDock from "./PreviewRoleDock";
 import AccountSecurity from "./AccountSecurity";
-import CustomerDeals from "./CustomerDeals";
 import { Brand } from "./ui";
 const navItems = [
   { v: "search" as View, label: "Поиск транспорта", icon: Search },
@@ -97,8 +95,6 @@ export default function Marketplace({
     );
   const [authUser, setAuthUser] = useState<PublicUser | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
-  const [attention, setAttention] = useState<{ orderId: number; carrierId: number; carrierName: string; kind: "rate" | "confirm" }[]>([]);
-  const [dismissed, setDismissed] = useState<string[]>([]);
   const [searching, setSearching] = useState(false),
     [dialog, setDialog] = useState<"support" | null>(null),
     [selected, setSelected] = useState<Carrier | null>(null),
@@ -118,19 +114,6 @@ export default function Marketplace({
       .catch(() => setAuthUser(null))
       .finally(() => setAuthChecked(true));
   }, []);
-  useEffect(() => {
-    if (authUser?.role !== "customer") return;
-    let alive = true;
-    try {
-      const saved = JSON.parse(window.localStorage.getItem("tp_attention_dismissed") || "[]");
-      if (Array.isArray(saved)) setDismissed(saved.filter((x): x is string => typeof x === "string"));
-    } catch { /* storage may be unavailable */ }
-    fetch("/api/orders?summary=1", { cache: "no-store" })
-      .then(async (r) => (r.ok ? (await r.json()).attention : []))
-      .then((list) => { if (alive && Array.isArray(list)) setAttention(list); })
-      .catch(() => {});
-    return () => { alive = false; };
-  }, [authUser, view]);
   useEffect(() => {
     if (authChecked && requiresAccount(view) && !authUser) {
       window.location.replace(accountLink(view));
@@ -191,16 +174,6 @@ export default function Marketplace({
         params.get("invite");
       if (invitation) safePushHistory("/?view=carrier", true);
       setView(validView(params.get("view")));
-      // Deep link back to a carrier's reviews, e.g. after signing in to leave a rating.
-      const linkedCarrier = Number(params.get("carrier"));
-      if (Number.isSafeInteger(linkedCarrier) && linkedCarrier > 0) {
-        const found = catalog.find((item) => item.id === linkedCarrier);
-        if (found) {
-          setSelectedTab(params.get("tab") === "reviews" ? "reviews" : "about");
-          setSelected(found);
-        }
-        safePushHistory("/", true);
-      }
       (async () => {
         try {
           await refresh();
@@ -221,7 +194,7 @@ export default function Marketplace({
       })();
     }
     return () => window.removeEventListener("popstate", onPop);
-  }, [refresh, notify, catalog]);
+  }, [refresh, notify]);
 
   // Live online presence heartbeat for owner analytics
   useEffect(() => {
@@ -254,6 +227,13 @@ export default function Marketplace({
             : p.favorites.filter((f) => f !== id),
         };
       });
+      if (saved) {
+        fetch("/api/carrier/analytics/track", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ carrierId: id, event: "favorite_add" }),
+        }).catch(() => undefined);
+      }
       notify(
         saved
           ? "Перевозчик добавлен в избранное"
@@ -274,6 +254,13 @@ export default function Marketplace({
       setTrip(t);
       setFilteredByRoute(true);
       setResults(r.carriers);
+      r.carriers.slice(0, 15).forEach((c) => {
+        fetch("/api/carrier/analytics/track", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ carrierId: c.id, event: "impression" }),
+        }).catch(() => undefined);
+      });
       notify(
         r.carriers.length
           ? `Поиск завершён. Доступно перевозчиков: ${r.carriers.length}`
@@ -317,10 +304,7 @@ export default function Marketplace({
         >
           <Icon size={16} />
           <span>{mobile && v === "search" ? "Поиск" : label}</span>
-          {v === "orders" && !initialPreviewSandbox && attention.length > 0 && (
-            <small className="nav-attention">{attention.length}</small>
-          )}
-          {v === "orders" && initialPreviewSandbox && !!state?.bookings.length && (
+          {v === "orders" && !!state?.bookings.length && (
             <small>{state.bookings.length}</small>
           )}
           {v === "favorites" && !!state?.favorites.length && (
@@ -426,28 +410,6 @@ export default function Marketplace({
         </div>
       </header>
       <main className={`container main-content view-${view}`}>
-        {view === "search" && (() => {
-          const item = attention.find((a) => !dismissed.includes(`${a.kind}-${a.orderId}`));
-          if (!item) return null;
-          return (
-            <div className="home-attention" role="status">
-              <Star size={20} fill="currentColor" />
-              <span>
-                {item.kind === "rate"
-                  ? <>Как прошла поездка с <b>{item.carrierName}</b>? Оцените перевозчика — это займёт минуту.</>
-                  : <>Поездка с <b>{item.carrierName}</b> состоялась? Подтвердите её и оцените перевозчика.</>}
-              </span>
-              <button type="button" className="deal-pay-link" onClick={() => { setAutoOpenOrderId(item.orderId); navigate("orders"); }}>
-                {item.kind === "rate" ? "Оценить" : "Подтвердить поездку"}
-              </button>
-              <button type="button" className="home-attention-close" aria-label="Скрыть напоминание" onClick={() => {
-                const next = [...dismissed, `${item.kind}-${item.orderId}`];
-                setDismissed(next);
-                try { window.localStorage.setItem("tp_attention_dismissed", JSON.stringify(next.slice(-100))); } catch { /* ignore */ }
-              }}><X size={16} /></button>
-            </div>
-          );
-        })()}
         {requiresAccount(view) && (!authChecked || !authUser) ? (
           <section className="content-panel" style={{ padding: 32, textAlign: "center" }}>Проверяем вход в аккаунт…</section>
         ) : view === "search" ? (
@@ -482,7 +444,14 @@ export default function Marketplace({
               onShowAll={() => void showAllCarriers()}
               favorites={state?.favorites || []}
               onFavorite={favorite}
-              onOpen={setSelected}
+              onOpen={(c) => {
+                setSelectedTab("about");
+                setSelected(c);
+              }}
+              onOpenReviews={(c) => {
+                setSelectedTab("reviews");
+                setSelected(c);
+              }}
               onOpenBroadcast={() => setBroadcastTrip(trip)}
               onSearchPage={() => navigate("search")}
               busy={searching}
@@ -505,16 +474,22 @@ export default function Marketplace({
               trip={trip}
               favorites={state?.favorites || []}
               onFavorite={favorite}
-              onOpen={setSelected}
+              onOpen={(c) => {
+                setSelectedTab("about");
+                setSelected(c);
+              }}
+              onOpenReviews={(c) => {
+                setSelectedTab("reviews");
+                setSelected(c);
+              }}
               onSearchPage={() => navigate("search")}
             />
           </>
         ) : view === "security" ? (
           authUser ? <AccountSecurity user={authUser} /> : null
-        ) : view === "orders" && !initialPreviewSandbox ? (
-          <CustomerDeals autoOpenId={autoOpenOrderId} onFindCarrier={() => navigate("search")} />
         ) : view === "orders" ? (
           <>
+            <div className="mb-5 rounded-xl border border-[#a6ff6b55] bg-[#163a2b] px-4 py-3 text-sm text-[#d9efd9]">Чаты и заявки в этой версии пока работают в демо-режиме и хранятся только в этом браузере. Для реальных заказов потребуется серверное подключение.</div>
             <Orders
               rows={state?.bookings || []}
               broadcasts={state?.broadcasts || []}
@@ -523,6 +498,15 @@ export default function Marketplace({
               onRefresh={refresh}
               notify={notify}
               toSearch={() => navigate("search")}
+              onReviewCarrier={(carrierId) => {
+                const found = all.find((c) => c.id === carrierId);
+                if (found) {
+                  setSelectedTab("reviews");
+                  setSelected(found);
+                } else {
+                  notify("Карточка перевозчика не найдена", true);
+                }
+              }}
             />
           </>
         ) : view === "carrier" ? (
@@ -571,14 +555,6 @@ export default function Marketplace({
               <ShieldCheck size={15} />
               Политика конфиденциальности
             </a>
-            <a href="/consent">
-              <ShieldCheck size={15} />
-              Согласие на обработку данных
-            </a>
-            <a href="/offer">
-              <ShieldCheck size={15} />
-              Оферта и цены для перевозчиков
-            </a>
             <button onClick={() => setDialog("support")}>
               <Headphones size={15} />
               Помощь и поддержка
@@ -586,7 +562,7 @@ export default function Marketplace({
           </div>
         </div>
         <div className="container footer-base">
-          <span>© 2026 TransPort (TP) · Агрегатор заказных перевозок · Сорочинский Никита Владимирович, ИНН 760216536627</span>
+          <span>© 2026 TransPort (TP) · Агрегатор заказных перевозок</span>
           <a href="/account?role=carrier">
             Размещение перевозчиков · условия подписки
           </a>
@@ -599,22 +575,11 @@ export default function Marketplace({
           trip={trip}
           account={state?.account || null}
           saved={state?.favorites.includes(selected.id) || false}
-          onSave={() => favorite(selected.id)}
-          onClose={() => {
-            setSelected(null);
-            setSelectedTab("about");
-          }}
           initialTab={selectedTab}
-          signedInRole={authUser?.role ?? null}
-          onReviewsChanged={(carrierId, summary) => {
-            const apply = (list: Carrier[]) =>
-              list.map((item) =>
-                item.id === carrierId
-                  ? { ...item, rating: summary.rating, reviews: summary.count }
-                  : item,
-              );
-            setAll(apply);
-            setResults(apply);
+          onSave={() => favorite(selected.id)}
+          onClose={() => setSelected(null)}
+          onReviewChanged={async () => {
+            await refreshAll();
           }}
           onBooked={async (id) => {
             await refresh();

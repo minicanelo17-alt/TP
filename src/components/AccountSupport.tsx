@@ -1,5 +1,4 @@
 "use client";
-import ConsentChecks from "./ConsentChecks";
 import { useState } from "react";
 import {
   ArrowRight,
@@ -228,10 +227,34 @@ export function AccountDialog({
                 />
               </Field>
             )}
+            {tab === "register" && (
+              <div className="register-consents-box">
+                <label className="consent">
+                  <input type="checkbox" name="consentPd" required />
+                  <span>
+                    Даю согласие на обработку моих персональных данных (152-ФЗ)
+                  </span>
+                </label>
+                <label className="consent">
+                  <input type="checkbox" name="consentPolicy" required />
+                  <span>
+                    Ознакомлен и согласен с{" "}
+                    <a href="/privacy" target="_blank" rel="noopener noreferrer">
+                      Политикой конфиденциальности
+                    </a>
+                  </span>
+                </label>
+              </div>
+            )}
             <Button type="submit" busy={busy}>
               {tab === "login" ? "Войти" : "Создать аккаунт"}
               <ArrowRight size={16} />
             </Button>
+            {tab === "login" && (
+              <a className="forgot-link" href="/account/reset">
+                Забыли пароль? Получить код на email
+              </a>
+            )}
           </form>
           <p className="help-text">
             Пассажиры могут искать перевозчиков и отправлять заявки бесплатно и
@@ -335,7 +358,7 @@ export function SupportDialog({
               const response = await fetch("/api/platform/support", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ email: String(data.email ?? ""), message: String(data.message ?? ""), pdConsent: data.pdConsent === "on", policyConsent: data.policyConsent === "on" }),
+                body: JSON.stringify({ email: String(data.email ?? ""), message: String(data.message ?? "") }),
               });
               const body = (await response.json().catch(() => ({}))) as { id?: number; error?: string };
               if (!response.ok || !body.id) throw new Error(body.error || "Не удалось отправить обращение. Попробуйте позже.");
@@ -367,7 +390,6 @@ export function SupportDialog({
             />
           </Field>
           {error && <Notice error>{error}</Notice>}
-          <ConsentChecks />
           <Button type="submit" busy={busy}>
             Отправить обращение
             <Send size={15} />

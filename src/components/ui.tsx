@@ -294,7 +294,7 @@ export function EmptyState({
 export function Steps({ active }: { active: number }) {
   return (
     <div className="steps">
-      {["Заявка", "Договор", "Подтверждено"].map((s, i) => (
+      {["Заявка", "Договор и счёт", "Оплата", "Завершено"].map((s, i) => (
         <span className={i <= active ? "step completed" : "step"} key={s}>
           <i>{i < active ? <Check size={11} /> : i + 1}</i>
           {s}
