@@ -93,3 +93,14 @@ export async function sendPasswordChangedNotice(email: string, userId?: string |
     return null;
   }
 }
+
+/** Отправка уведомлений по сделке (best effort). */
+export async function sendAccountMail(email: string, subject: string, text: string, userId?: string | null) {
+  const html = layout({
+    title: subject,
+    lead: text.split("\n")[0] || subject,
+    note: text,
+    footer: `Уведомление отправлено на ${email}.`,
+  });
+  return deliverMail({ to: email, subject, text, html, kind: "password_reset", userId });
+}
