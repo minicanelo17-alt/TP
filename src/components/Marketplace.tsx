@@ -21,10 +21,10 @@ import type { PublicUser } from "@/lib/auth";
 import {
   INITIAL_TRIP,
   type AdBanner,
-  type Carrier,
   type Trip,
   type Workspace,
 } from "@/lib/types";
+import type { PublicCarrier } from "@/lib/public-carrier";
 import {
   errorText,
   getData,
@@ -43,11 +43,13 @@ import { AdminArea, PartnerArea, type AdminData } from "./PartnerArea";
 import PreviewRoleDock from "./PreviewRoleDock";
 import AccountSecurity from "./AccountSecurity";
 import { Brand } from "./ui";
+
 const navItems = [
   { v: "search" as View, label: "Поиск транспорта", icon: Search },
   { v: "orders" as View, label: "Чаты и заявки", icon: ClipboardList },
   { v: "favorites" as View, label: "Избранное", icon: Heart },
 ];
+
 const requiresAccount = (view: View) => ["orders", "favorites", "security"].includes(view);
 const accountLink = (view: View) => `/account?mode=login&next=${encodeURIComponent(`/?view=${view}`)}`;
 const validView = (s: string | null): View =>
@@ -73,8 +75,8 @@ export default function Marketplace({
   sandboxCarrierWorkspace = null,
   sandboxAdminData = null,
 }: {
-  catalog: Carrier[];
-  available: Carrier[];
+  catalog: PublicCarrier[];
+  available: PublicCarrier[];
   initialAds?: AdBanner[];
   initialHeroTagline?: string;
   initialPreviewSandbox?: boolean;
@@ -97,7 +99,7 @@ export default function Marketplace({
   const [authChecked, setAuthChecked] = useState(false);
   const [searching, setSearching] = useState(false),
     [dialog, setDialog] = useState<"support" | null>(null),
-    [selected, setSelected] = useState<Carrier | null>(null),
+    [selected, setSelected] = useState<PublicCarrier | null>(null),
     [selectedTab, setSelectedTab] = useState<"about" | "reviews">("about"),
     [broadcastTrip, setBroadcastTrip] = useState<Trip | null>(null),
     [autoOpenOrderId, setAutoOpenOrderId] = useState<number | null>(null),
@@ -107,6 +109,7 @@ export default function Marketplace({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const favoritesBusy = useRef(new Set<number>());
   const initialized = useRef(false);
+
   useEffect(() => {
     fetch("/api/auth/me", { cache: "no-store", credentials: "same-origin" })
       .then(async (response) => response.ok ? (await response.json()).user as PublicUser | null : null)
@@ -114,16 +117,19 @@ export default function Marketplace({
       .catch(() => setAuthUser(null))
       .finally(() => setAuthChecked(true));
   }, []);
+
   useEffect(() => {
     if (authChecked && requiresAccount(view) && !authUser) {
       window.location.replace(accountLink(view));
     }
   }, [authChecked, authUser, view]);
+
   const notify = useCallback((message: string, error = false) => {
     setToast({ message, error });
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setToast(null), error ? 7500 : 4200);
   }, []);
+
   const refresh = useCallback(async () => {
     const s = await getData<Workspace>();
     if (s.account.role === "carrier" || s.fleet.length > 0) {
@@ -131,17 +137,19 @@ export default function Marketplace({
     }
     setState(s);
   }, []);
+
   const refreshAll = useCallback(async () => {
     await refresh();
-    const a = await fetch("/api/catalog", { cache: "no-store" }).then((r) => r.json()) as { carriers: Carrier[] };
+    const a = await fetch("/api/catalog", { cache: "no-store" }).then((r) => r.json()) as { carriers: PublicCarrier[] };
     setAll(a.carriers);
     if (!filteredByRoute) {
       setResults(a.carriers);
       return;
     }
-    const r = await fetch(`/api/catalog?${new URLSearchParams({ origin: trip.origin, destination: trip.destination, date: trip.date, passengers: String(trip.passengers), withChildren: String(Boolean(trip.withChildren)) })}`, { cache: "no-store" }).then((response) => response.json()) as { carriers: Carrier[] };
+    const r = await fetch(`/api/catalog?${new URLSearchParams({ origin: trip.origin, destination: trip.destination, date: trip.date, passengers: String(trip.passengers), withChildren: String(Boolean(trip.withChildren)) })}`, { cache: "no-store" }).then((response) => response.json()) as { carriers: PublicCarrier[] };
     setResults(r.carriers);
   }, [refresh, trip, filteredByRoute]);
+
   const navigate = useCallback((v: View) => {
     if (v === "carrier" && !initialPreviewSandbox) {
       window.location.assign("/account?role=carrier");
@@ -159,6 +167,7 @@ export default function Marketplace({
     }
     window.scrollTo({ top: 0, behavior: "instant" });
   }, [authUser, initialPreviewSandbox]);
+
   useEffect(() => {
     const onPop = () => {
       setView(validView(new URLSearchParams(location.search).get("view")));
@@ -207,6 +216,7 @@ export default function Marketplace({
     }
     return () => clearInterval(id);
   }, [view, state?.account.id]);
+
   const favorite = async (id: number) => {
     if (!authUser) {
       window.location.assign(accountLink("favorites"));
@@ -245,12 +255,13 @@ export default function Marketplace({
       favoritesBusy.current.delete(id);
     }
   };
+
   const search = async (t: Trip) => {
     setSearching(true);
     try {
       const response = await fetch(`/api/catalog?${new URLSearchParams({ origin: t.origin, destination: t.destination, date: t.date, passengers: String(t.passengers), withChildren: String(Boolean(t.withChildren)) })}`, { cache: "no-store" });
       if (!response.ok) throw new Error("Не удалось выполнить поиск.");
-      const r = await response.json() as { carriers: Carrier[] };
+      const r = await response.json() as { carriers: PublicCarrier[] };
       setTrip(t);
       setFilteredByRoute(true);
       setResults(r.carriers);
@@ -272,12 +283,13 @@ export default function Marketplace({
       setSearching(false);
     }
   };
+
   const showAllCarriers = async () => {
     setSearching(true);
     try {
       const response = await fetch("/api/catalog", { cache: "no-store" });
       if (!response.ok) throw new Error("Не удалось загрузить каталог.");
-      const r = await response.json() as { carriers: Carrier[] };
+      const r = await response.json() as { carriers: PublicCarrier[] };
       setAll(r.carriers);
       setResults(r.carriers);
       setFilteredByRoute(false);
@@ -287,9 +299,11 @@ export default function Marketplace({
       setSearching(false);
     }
   };
+
   const catalogCities = Array.from(
     new Set(all.flatMap((c) => (Array.isArray(c.cities) ? c.cities : []))),
   );
+
   const nav = (mobile = false) => (
     <nav
       aria-label={mobile ? "Мобильная навигация" : "Главная навигация"}
@@ -320,6 +334,7 @@ export default function Marketplace({
       )}
     </nav>
   );
+
   return (
     <div className="site-shell">
       <PreviewRoleDock
@@ -409,6 +424,7 @@ export default function Marketplace({
           </div>
         </div>
       </header>
+
       <main className={`container main-content view-${view}`}>
         {requiresAccount(view) && (!authChecked || !authUser) ? (
           <section className="content-panel" style={{ padding: 32, textAlign: "center" }}>Проверяем вход в аккаунт…</section>
@@ -532,6 +548,7 @@ export default function Marketplace({
           />
         )}
       </main>
+
       <footer className="site-footer">
         <div className="container footer-inner">
           <div>
@@ -568,7 +585,9 @@ export default function Marketplace({
           </a>
         </div>
       </footer>
+
       {nav(true)}
+
       {selected && (
         <CarrierDialog
           c={selected}
