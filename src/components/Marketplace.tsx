@@ -454,7 +454,7 @@ export default function Marketplace({
             />
             <Catalog
               key={`${filteredByRoute ? "route" : "all"}-${trip.origin}-${trip.destination}-${trip.date}-${trip.passengers}`}
-              carriers={results}
+              carriers={results as Carrier[]}
               trip={trip}
               filteredByRoute={filteredByRoute}
               onShowAll={() => void showAllCarriers()}
@@ -485,7 +485,7 @@ export default function Marketplace({
               <p>Перевозчики, которых вы сохранили для будущих поездок.</p>
             </div>
             <Catalog
-              carriers={all.filter((c) => state?.favorites.includes(c.id))}
+              carriers={all.filter((c) => state?.favorites.includes(c.id)) as Carrier[]}
               favoriteMode
               trip={trip}
               favorites={state?.favorites || []}
@@ -590,7 +590,7 @@ export default function Marketplace({
 
       {selected && (
         <CarrierDialog
-          c={selected}
+          c={selected as Carrier}
           trip={trip}
           account={state?.account || null}
           saved={state?.favorites.includes(selected.id) || false}
