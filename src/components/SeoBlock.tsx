@@ -25,7 +25,7 @@ export default function SeoBlock({ carriers = [] }: { carriers?: PublicCarrier[]
           <ul>
             {carriers.map((c) => (
               <li key={c.id}>
-                {c.company}: {c.kind === "bus" ? "автобус" : "микроавтобус"} на {c.seats} мест
+                {c.name}: {c.kind === "bus" ? "автобус" : "микроавтобус"} на {c.seats} мест
                 {c.cities.length > 0 && `, города: ${c.cities.join(", ")}`}
                 {c.verified && ". Проверен платформой"}
               </li>
