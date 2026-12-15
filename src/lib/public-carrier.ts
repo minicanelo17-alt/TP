@@ -1,48 +1,60 @@
 import type { Carrier } from "@/lib/types";
 
-/** Поля, которые безопасно отдавать анонимному посетителю.
- *  Телефон, почта, ИНН, номер лицензии и даты недоступности сюда не входят. */
+/** Что можно показывать анонимному посетителю.
+ *  Телефон, почта, ИНН, ОГРН, лицензия, реквизиты, статус подписки
+ *  и даты недоступности сюда не входят. */
 export type PublicCarrier = Pick<
-    Carrier,
-    | "id"
-    | "company"
-    | "kind"
-    | "model"
-    | "seats"
-    | "fleetSize"
-    | "experienceYears"
-    | "price"
-    | "cities"
-    | "year"
-    | "image_url"
-    | "busClass"
-    | "corporateShuttle"
-    | "childrenAllowed"
-    | "verified"
-    | "demo"
-    | "rating"
-    | "reviews"
+  Carrier,
+  | "id"
+  | "name"
+  | "model"
+  | "kind"
+  | "busClass"
+  | "corporateShuttle"
+  | "seats"
+  | "fleetSize"
+  | "experienceYears"
+  | "year"
+  | "price"
+  | "rating"
+  | "reviews"
+  | "verified"
+  | "image"
+  | "gallery"
+  | "childrenAllowed"
+  | "gaiNotificationSupport"
+  | "childrenEquipment"
+  | "cities"
+  | "amenities"
+  | "about"
+  | "demo"
 >;
 
+/** Явное перечисление полей: лишнее из Carrier не попадёт в ответ. */
 export function toPublicCarrier(c: Carrier): PublicCarrier {
-    return {
-        id: c.id,
-        company: c.company,
-        kind: c.kind,
-        model: c.model,
-        seats: c.seats,
-        fleetSize: c.fleetSize,
-        experienceYears: c.experienceYears,
-        price: c.price,
-        cities: c.cities,
-        year: c.year,
-        image_url: c.image_url,
-        busClass: c.busClass,
-        corporateShuttle: c.corporateShuttle,
-        childrenAllowed: c.childrenAllowed,
-        verified: c.verified,
-        demo: c.demo,
-        rating: c.rating,
-        reviews: c.reviews,
-    };
+  return {
+    id: c.id,
+    name: c.name,
+    model: c.model,
+    kind: c.kind,
+    busClass: c.busClass,
+    corporateShuttle: c.corporateShuttle,
+    seats: c.seats,
+    fleetSize: c.fleetSize,
+    experienceYears: c.experienceYears,
+    year: c.year,
+    price: c.price,
+    rating: c.rating,
+    reviews: c.reviews,
+    verified: c.verified,
+    image: c.image,
+    gallery: c.gallery,
+    childrenAllowed: c.childrenAllowed,
+    gaiNotificationSupport: c.gaiNotificationSupport,
+    childrenEquipment: c.childrenEquipment,
+    cities: c.cities,
+    amenities: c.amenities,
+    about: c.about,
+    demo: c.demo,
+  };
 }
