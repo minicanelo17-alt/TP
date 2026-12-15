@@ -19,8 +19,10 @@ import {
 } from "lucide-react";
 import type { PublicUser } from "@/lib/auth";
 import {
+  import {
   INITIAL_TRIP,
   type AdBanner,
+  type Carrier,
   type Trip,
   type Workspace,
 } from "@/lib/types";
