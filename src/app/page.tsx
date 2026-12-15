@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import TransportClient from "./transport-client";
 import SeoBlock from "@/components/SeoBlock";
-import { getCatalog } from "@/lib/catalog-store";
+import { getPublicCatalog } from "@/lib/catalog-store";
 import { getCurrentUser } from "@/lib/auth";
 import { redirect } from "next/navigation";
 
@@ -63,12 +63,13 @@ export default async function HomePage({
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required at runtime");
   await db.execute(sql`select 1`);
 
-  const catalog = await getCatalog();
+  const catalog = await getPublicCatalog();
+  const realCarriers = catalog.filter((c) => !c.demo);
 
   return (
     <>
       <TransportClient catalog={catalog} available={catalog} />
-      <SeoBlock />
+      <SeoBlock carriers={realCarriers} />
     </>
   );
 }
