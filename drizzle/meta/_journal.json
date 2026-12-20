@@ -40,43 +40,36 @@
     {
       "idx": 5,
       "version": "7",
-      "when": 1796799942921,
-      "tag": "0005_narrow_overlord",
+      "when": 1796800055069,
+      "tag": "0005_password_reset_grant",
       "breakpoints": true
     },
     {
       "idx": 6,
       "version": "7",
-      "when": 1796800893329,
-      "tag": "0006_goofy_sue_storm",
+      "when": 1796810883733,
+      "tag": "0006_order_attachments",
       "breakpoints": true
     },
     {
       "idx": 7,
       "version": "7",
-      "when": 1796810949275,
-      "tag": "0007_glossy_nightshade",
+      "when": 1796820626544,
+      "tag": "0007_user_consents",
       "breakpoints": true
     },
     {
       "idx": 8,
       "version": "7",
-      "when": 1796834548822,
-      "tag": "0008_neat_swarm",
+      "when": 1796831036787,
+      "tag": "0008_deal_completion",
       "breakpoints": true
     },
     {
       "idx": 9,
       "version": "7",
-      "when": 1797231598007,
-      "tag": "0009_tearful_ghost_rider",
-      "breakpoints": true
-    },
-    {
-      "idx": 10,
-      "version": "7",
-      "when": 1797234397183,
-      "tag": "0010_shallow_shen",
+      "when": 1797231463838,
+      "tag": "0009_carrier_analytics_grants",
       "breakpoints": true
     }
   ]
