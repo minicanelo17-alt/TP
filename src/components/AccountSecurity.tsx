@@ -27,8 +27,8 @@ export default function AccountSecurity({ user }: { user: PublicUser }) {
           <div className="mb-4 flex items-center gap-2 text-[#a6ff6b]"><LockKeyhole size={19} /><h2 className="text-lg font-bold text-white">Защита входа</h2></div>
           <div className="space-y-5 text-sm leading-6 text-[#bdd2c2]">
             <p className="flex items-start gap-3"><KeyRound size={17} className="mt-1 shrink-0 text-[#a6ff6b]" /> Пароль хранится в виде защищённого хеша. Текущая сессия находится в cookie, недоступной JavaScript.</p>
-            <p className="flex items-start gap-3"><ShieldCheck size={17} className="mt-1 shrink-0 text-[#a6ff6b]" /> Никому не сообщайте пароль или ключ владельца площадки. Выйти из аккаунта можно на странице профиля.</p>
-            <p className="rounded-lg border border-[#a6ff6b33] bg-[#a6ff6b0d] p-3 text-xs">Двухэтапный вход и управление устройствами для серверных аккаунтов пока не подключены. Мы не выдаём демонстрационные настройки за действующую защиту.</p>
+            <p className="flex items-start gap-3"><ShieldCheck size={17} className="mt-1 shrink-0 text-[#a6ff6b]" /> Никому не сообщайте свой пароль и коды из писем — сотрудники TransPort никогда их не спрашивают. Выйти из аккаунта можно на странице профиля.</p>
+            <p className="rounded-lg border border-[#a6ff6b33] bg-[#a6ff6b0d] p-3 text-xs">Если вы вошли с чужого устройства или подозреваете, что пароль узнали, смените его через восстановление по email — все прежние сеансы на всех устройствах будут завершены.</p>
           </div>
           <a href="/privacy" className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-[#a6ff6b] hover:underline"><FileLock2 size={17} /> Политика конфиденциальности <ArrowRight size={16} /></a>
         </div>

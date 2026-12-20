@@ -9,13 +9,10 @@ export async function GET(request: Request) {
   const query = new URL(request.url).searchParams;
   const origin = query.get("origin")?.slice(0, 180) || "";
   const destination = query.get("destination")?.slice(0, 180) || "";
-  const date = query.get("date")?.slice(0, 10) || "";
-  const hasTripParams = Boolean(origin || destination || date);
-
-  const trip: Trip | undefined = hasTripParams ? {
+  const trip: Trip | undefined = origin && destination ? {
     origin,
     destination,
-    date,
+    date: query.get("date")?.slice(0, 10) || "",
     passengers: Math.min(100, Math.max(1, Number(query.get("passengers")) || 1)),
     withChildren: query.get("withChildren") === "true",
   } : undefined;

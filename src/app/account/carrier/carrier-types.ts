@@ -37,7 +37,7 @@ export type CarrierProfileItem = {
 export type CarrierPaymentItem = {
   id: string;
   status: "pending" | "succeeded" | "canceled";
-  source: "paid" | "promo";
+  source: "paid" | "promo" | "grant";
   periodMonths: number;
   amountRub: number;
   paidAt: string | null;
@@ -48,7 +48,7 @@ export type CarrierPaymentItem = {
 
 export type OnboardingData = {
   paid: boolean;
-  accessType: "paid" | "promo" | null;
+  accessType: "paid" | "promo" | "grant" | null;
   accessMonths: number | null;
   promo: {
     enabled: boolean;
@@ -82,13 +82,8 @@ export type CarrierOrderMessage = {
   offerAmount: number | null;
   offerPaymentUrl: string | null;
   offerRequisites: string | null;
-  offerPurpose?: string | null;
-  offerVat?: string | null;
-  attachmentName?: string | null;
-  attachmentUrl?: string | null;
-  attachmentMime?: string | null;
-  attachmentSize?: number | null;
   createdAt: string;
+  attachments: { id: string; fileName: string; mimeType: string; sizeBytes: number; url: string }[];
 };
 
 export type CarrierOrderItem = {
@@ -108,6 +103,11 @@ export type CarrierOrderItem = {
   isChildrenTrip: boolean;
   status: "pending" | "approved" | "paid" | "completed" | "cancelled" | "declined";
   amount: number;
+  customerReportedPaidAt: string | null;
+  carrierCompletedAt: string | null;
+  completedAt: string | null;
+  customerIssueAt: string | null;
+  tripDayReached: boolean;
   createdAt: string;
   updatedAt: string;
   messages: CarrierOrderMessage[];

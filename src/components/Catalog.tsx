@@ -1,5 +1,5 @@
 "use client";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   ArrowDownUp,
   ArrowRight,
@@ -33,19 +33,18 @@ import {
   type Trip,
 } from "@/lib/types";
 import { EmptyState, Verified } from "./ui";
+import { trackCarrier } from "@/lib/carrier-tracking";
 export function CarrierCard({
   c,
   saved,
   onSave,
   onOpen,
-  onOpenReviews,
   priority = false,
 }: {
   c: Carrier;
   saved: boolean;
   onSave: () => void;
   onOpen: () => void;
-  onOpenReviews?: () => void;
   priority?: boolean;
 }) {
   return (
@@ -98,29 +97,19 @@ export function CarrierCard({
             {c.name}
             {c.verified && <Verified />}
           </button>
-          <button
-            type="button"
-            onClick={onOpenReviews || onOpen}
-            className="rating cursor-pointer hover:opacity-85 transition-opacity"
-            title="Оценки и отзывы перевозчика"
-          >
+          <span className="rating">
             <Star size={13} fill="currentColor" />
             {c.rating ? ratingText(c.rating) : "Новый"}
-          </button>
+          </span>
         </div>
         <div className="carrier-model">
           {c.model}
           <i /> {c.year} г.
-          <button
-            type="button"
-            onClick={onOpenReviews || onOpen}
-            className="card-reviews cursor-pointer hover:underline text-left"
-            title="Посмотреть отзывы или поставить оценку перевозчику"
-          >
+          <span className="card-reviews">
             {c.reviews
               ? `${c.reviews} ${plural(c.reviews, ["отзыв", "отзыва", "отзывов"])}`
-              : "Оценить перевозчика"}
-          </button>
+              : "Новый перевозчик"}
+          </span>
         </div>
         <div className="vehicle-specs">
           {c.kind === "bus" && c.busClass && <span><BusFront size={14} />{BUS_CLASSES[c.busClass]}</span>}
@@ -194,7 +183,6 @@ export default function Catalog({
   favorites,
   onFavorite,
   onOpen,
-  onOpenReviews,
   onOpenBroadcast,
   favoriteMode = false,
   onSearchPage,
@@ -207,7 +195,6 @@ export default function Catalog({
   favorites: number[];
   onFavorite: (id: number) => void;
   onOpen: (c: Carrier) => void;
-  onOpenReviews?: (c: Carrier) => void;
   onOpenBroadcast?: () => void;
   favoriteMode?: boolean;
   onSearchPage: () => void;
@@ -278,6 +265,11 @@ export default function Catalog({
               b.rating - a.rating ||
               b.reviews - a.reviews,
     );
+  const shownIds = filtered.slice(0, limit).map((c) => c.id).join(",");
+  // Count each card shown in the results once per session for the carrier's analytics.
+  useEffect(() => {
+    if (shownIds) trackCarrier("impression", shownIds.split(",").map(Number));
+  }, [shownIds]);
   if (favoriteMode && !carriers.length)
     return (
       <EmptyState
@@ -577,7 +569,6 @@ export default function Catalog({
                   saved={favorites.includes(c.id)}
                   onSave={() => onFavorite(c.id)}
                   onOpen={() => onOpen(c)}
-                  onOpenReviews={onOpenReviews ? () => onOpenReviews(c) : undefined}
                 />
               ))}
             </div>

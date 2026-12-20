@@ -1,14 +1,56 @@
-import { eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { carrierOrderMessages, carrierOrders } from "@/db/schema";
+import { carrierOrderMessages, carrierOrders, carrierReviews, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
+import { carrierDealsLink, dealNumber, notify, tripDayReached, withConversation } from "@/lib/order-chat";
 import { getShared } from "@/lib/platform-store";
+import { hasConsent, hasPublicationConsent, recordConsent } from "@/lib/consent";
 
 export const dynamic = "force-dynamic";
 const json = (body: object, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
+/**
+ * Customer's own deals with the full conversation and attached documents.
+ * `?summary=1` returns only deals that need the customer's attention (confirm the trip, rate the carrier).
+ */
+export async function GET(request: Request) {
+  const user = await getCurrentUser();
+  if (!user) return json({ error: "Войдите в аккаунт заказчика." }, 401);
+  if (user.role !== "customer") return json({ error: "Раздел доступен заказчикам." }, 403);
+  try {
+    const orders = await db.select().from(carrierOrders)
+      .where(eq(carrierOrders.customerUserId, user.id))
+      .orderBy(desc(carrierOrders.updatedAt)).limit(100);
+    const carrierIds = [...new Set(orders.map((o) => o.carrierId))];
+    const reviewed = new Set(carrierIds.length
+      ? (await db.select({ carrierId: carrierReviews.carrierId }).from(carrierReviews)
+        .where(and(eq(carrierReviews.customerId, user.id), inArray(carrierReviews.carrierId, carrierIds)))).map((r) => r.carrierId)
+      : []);
+    // The deal keeps offering confirmation even after a reported problem (it may be resolved later)…
+    const needsConfirm = (o: typeof orders[number]) =>
+      (o.status === "approved" || o.status === "paid") && Boolean(o.carrierCompletedAt || tripDayReached(o.tripDate));
+    type Attention = { orderId: number; carrierId: number; carrierName: string; kind: "rate" | "confirm" };
+    const attention = orders.flatMap((o): Attention[] =>
+      o.status === "completed" && !reviewed.has(o.carrierId) ? [{ orderId: o.id, carrierId: o.carrierId, carrierName: o.carrierName, kind: "rate" }]
+        // …but the home reminder is not shown while a problem is open.
+        : needsConfirm(o) && !o.customerIssueAt ? [{ orderId: o.id, carrierId: o.carrierId, carrierName: o.carrierName, kind: "confirm" }] : []);
+    if (new URL(request.url).searchParams.get("summary") === "1") return json({ attention });
+    const deals = await withConversation(orders);
+    return json({
+      orders: deals.map((d) => ({ ...d, reviewed: reviewed.has(d.carrierId), needsConfirm: needsConfirm(orders.find((o) => o.id === d.id)!) })),
+      attention,
+    });
+  } catch {
+    return json({ error: "Не удалось загрузить заявки." }, 500);
+  }
+}
+
 export async function POST(request: Request) {
+  // A deal needs an account: otherwise the carrier's invoice and replies cannot reach the customer.
+  const me = await getCurrentUser();
+  if (!me) return json({ error: "Чтобы отправить заявку и получить счёт, войдите в аккаунт заказчика." }, 401);
+  if (me.role !== "customer") return json({ error: "Заявки отправляют заказчики. Войдите в аккаунт заказчика." }, 403);
   let body: Record<string, unknown>;
   try {
     const parsed: unknown = await request.json();
@@ -32,13 +74,21 @@ export async function POST(request: Request) {
   const notes = str("notes", 1500);
   const isChildrenTrip = Boolean(body.isChildrenTrip);
 
+  if (!hasConsent(body) || !hasPublicationConsent(body)) {
+    return json({ error: "Отметьте согласие на обработку персональных данных, с Политикой конфиденциальности и на передачу контактов перевозчику." }, 400);
+  }
   if (!Number.isInteger(carrierId) || carrierId < 1 || !origin || !destination || !contactName || !phone) {
     return json({ error: "Заполните маршрут, имя и телефон." }, 400);
   }
 
   try {
-    const [shared, user] = await Promise.all([getShared(), getCurrentUser()]);
+    const shared = await getShared();
+    const user = me;
     const card = shared.carriers.find((c) => c.id === carrierId);
+    const busyDates = Array.isArray(card?.unavailableDates) ? card.unavailableDates.map(String) : [];
+    if (tripDate && busyDates.includes(tripDate)) {
+      return json({ error: "Перевозчик отметил эту дату как занятую. Выберите другую дату или другого перевозчика." }, 409);
+    }
     const carrierUserId = typeof card?.ownerUserId === "string" ? card.ownerUserId : null;
     const carrierName = card?.name || `Перевозчик #${carrierId}`;
 
@@ -54,7 +104,7 @@ export async function POST(request: Request) {
       passengers,
       contactName,
       phone,
-      email,
+      email: email || user.email,
       organization,
       notes,
       isChildrenTrip,
@@ -76,73 +126,22 @@ export async function POST(request: Request) {
       body: summary,
     });
 
-    return json({ ok: true, id: created.id }, 201);
+    await recordConsent(request, "booking", { userId: user.id, email: user.email }, ["contacts_to_carrier"]);
+
+    if (carrierUserId) {
+      const [carrier] = await db.select({ email: users.email }).from(users).where(eq(users.id, carrierUserId)).limit(1);
+      await notify(carrier?.email, `Новая заявка ${dealNumber(created.id)}: ${origin} → ${destination}`, [
+        "Здравствуйте!",
+        `На TransPort поступила новая заявка ${dealNumber(created.id)}.`,
+        `Маршрут: ${origin} → ${destination}`,
+        `Дата: ${tripDate} в ${tripTime}, пассажиров: ${passengers}`,
+        "",
+        `Ответить и выставить счёт: ${carrierDealsLink()}`,
+      ]);
+    }
+
+    return json({ ok: true, id: created.id, carrierConnected: Boolean(carrierUserId) }, 201);
   } catch {
     return json({ error: "Не удалось сохранить заявку." }, 500);
-  }
-}
-
-export async function PATCH(request: Request) {
-  let body: Record<string, unknown>;
-  try {
-    const parsed: unknown = await request.json();
-    if (!parsed || typeof parsed !== "object") throw new Error("bad");
-    body = parsed as Record<string, unknown>;
-  } catch {
-    return json({ error: "Некорректные данные." }, 400);
-  }
-
-  const orderId = Number(body.orderId || body.id);
-  const action = typeof body.action === "string" ? body.action : "";
-  if (!Number.isInteger(orderId) || orderId < 1) {
-    return json({ error: "Неверный номер заявки." }, 400);
-  }
-
-  try {
-    const user = await getCurrentUser();
-    const [order] = await db
-      .select()
-      .from(carrierOrders)
-      .where(eq(carrierOrders.id, orderId))
-      .limit(1);
-
-    if (!order) return json({ error: "Заявка не найдена." }, 404);
-
-    if (action === "complete" || action === "completeTrip") {
-      await db
-        .update(carrierOrders)
-        .set({ status: "completed", completedAt: new Date(), updatedAt: new Date() })
-        .where(eq(carrierOrders.id, order.id));
-
-      await db.insert(carrierOrderMessages).values({
-        orderId: order.id,
-        senderRole: "customer",
-        senderName: user?.name || order.contactName || "Заказчик",
-        body: "✓ Заказчик подтвердил успешное завершение поездки. Рейс выполнен, сделка успешно закрыта!",
-      });
-
-      return json({ ok: true, status: "completed", carrierId: order.carrierId });
-    }
-
-    if (action === "cancel" || action === "cancelTrip") {
-      const reasonStr = typeof body.reason === "string" ? body.reason.trim().slice(0, 500) : "Отменена заказчиком в чате сделки";
-      await db
-        .update(carrierOrders)
-        .set({ status: "cancelled", cancelReason: reasonStr, updatedAt: new Date() })
-        .where(eq(carrierOrders.id, order.id));
-
-      await db.insert(carrierOrderMessages).values({
-        orderId: order.id,
-        senderRole: "customer",
-        senderName: user?.name || order.contactName || "Заказчик",
-        body: `✕ Заказчик отменил заявку${reasonStr ? `: ${reasonStr}` : "."}`,
-      });
-
-      return json({ ok: true, status: "cancelled" });
-    }
-
-    return json({ error: "Неизвестное действие." }, 400);
-  } catch {
-    return json({ error: "Не удалось обновить статус заявки." }, 500);
   }
 }

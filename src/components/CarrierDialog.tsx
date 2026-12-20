@@ -1,6 +1,8 @@
 "use client";
 import { OpgdInspectorBox } from "./ChildrenOpgdPanel";
 import RealReviews from "./RealReviews";
+import ConsentChecks from "./ConsentChecks";
+import { trackCarrier } from "@/lib/carrier-tracking";
 import { useEffect, useState } from "react";
 import {
   ArrowLeft,
@@ -41,7 +43,7 @@ import {
   type Trip,
   type Account,
 } from "@/lib/types";
-import { perform, errorText } from "@/lib/client";
+import { errorText } from "@/lib/client";
 import { Button, Field, Honeypot, Modal, Notice, Verified } from "./ui";
 
 export default function CarrierDialog({
@@ -49,24 +51,27 @@ export default function CarrierDialog({
   trip,
   account,
   saved,
-  initialTab = "about",
   onSave,
   onClose,
   onBooked,
-  onReviewChanged,
+  initialTab = "about",
+  onReviewsChanged,
+  signedInRole = null,
 }: {
   c: Carrier;
   trip: Trip;
   account: Account | null;
   saved: boolean;
-  initialTab?: "about" | "reviews";
   onSave: () => void;
   onClose: () => void;
   onBooked: (id: number) => Promise<void>;
-  onReviewChanged?: () => void;
+  initialTab?: "about" | "reviews";
+  signedInRole?: "customer" | "carrier" | null;
+  onReviewsChanged?: (carrierId: number, summary: { rating: number; count: number }) => void;
 }) {
   const [stage, setStage] = useState<"detail" | "book">("detail");
-  const [tab, setTab] = useState<"about" | "reviews">(initialTab);
+  const [tab, setTab] = useState<string>(initialTab);
+  const [ratingNow, setRatingNow] = useState({ rating: c.rating, count: c.reviews });
   const photos = c.gallery && c.gallery.length > 0 ? c.gallery : [c.image];
   const [activePhoto, setActivePhoto] = useState(photos[0] || c.image);
   const [draft, setDraft] = useState<Trip>({
@@ -81,44 +86,9 @@ export default function CarrierDialog({
   const [chaperonesCount, setChaperonesCount] = useState(2);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-
-  // Track card view in carrier analytics
-  useEffect(() => {
-    fetch("/api/carrier/analytics/track", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        carrierId: c.id,
-        event: "card_view",
-        source: "dialog",
-        device: typeof window !== "undefined" && window.innerWidth < 768 ? "mobile" : "desktop",
-      }),
-    }).catch(() => undefined);
-  }, [c.id]);
-
-  const trackPhone = () => {
-    fetch("/api/carrier/analytics/track", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        carrierId: c.id,
-        event: "phone_click",
-        device: typeof window !== "undefined" && window.innerWidth < 768 ? "mobile" : "desktop",
-      }),
-    }).catch(() => undefined);
-  };
-
-  const trackChatStart = () => {
-    fetch("/api/carrier/analytics/track", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        carrierId: c.id,
-        event: "chat_start",
-        device: typeof window !== "undefined" && window.innerWidth < 768 ? "mobile" : "desktop",
-      }),
-    }).catch(() => undefined);
-  };
+  const dateBusy = Boolean(draft.date && c.unavailableDates?.includes(draft.date));
+  useEffect(() => { trackCarrier("view", c.id); }, [c.id]);
+  useEffect(() => { if (stage === "book") trackCarrier("booking_start", c.id); }, [stage, c.id]);
 
   const cleanPhoneDigits = c.phone.replace(/\D/g, "");
   const prefilledText = encodeURIComponent(
@@ -143,17 +113,15 @@ export default function CarrierDialog({
         childrenUnder7: isChildrenTrip && childrenUnder7,
         chaperonesCount: isChildrenTrip ? chaperonesCount : 0,
         carrierId: c.id,
-        consent: data.consent === "on",
       };
-      const [r] = await Promise.all([
-        perform<{ id: number }>("book", payload),
-        fetch("/api/orders", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        }).catch(() => {}),
-      ]);
-      await onBooked(r.id);
+      const response = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "Не удалось отправить заявку.");
+      await onBooked(result.id);
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -215,16 +183,11 @@ export default function CarrierDialog({
               <span className="muted-caption">Флагманский транспорт</span>
               <h3>{c.model}</h3>
             </div>
-            <button
-              type="button"
-              className="detail-rating cursor-pointer hover:opacity-85 transition-opacity"
-              onClick={() => setTab("reviews")}
-              title="Посмотреть отзывы и поставить оценку перевозчику"
-            >
+            <span className="detail-rating">
               <Star size={15} fill="currentColor" />
-              {c.rating ? ratingText(c.rating) : "Новый"}
-              <small>({c.reviews})</small>
-            </button>
+              {ratingNow.count ? ratingText(ratingNow.rating) : "Новый"}
+              <small>({ratingNow.count})</small>
+            </span>
           </div>
           <div className="detail-facts">
             {c.kind === "bus" && c.busClass && <span><BusFront size={15} />Автобус · {BUS_CLASSES[c.busClass]}</span>}
@@ -255,7 +218,7 @@ export default function CarrierDialog({
             <a
               className="direct-connect-chip"
               href={`tel:${c.phone.replace(/[^\d+]/g, "")}`}
-              onClick={trackPhone}
+              onClick={() => trackCarrier("phone", c.id)}
             >
               <Phone size={15} />
               <span>{c.phone}</span>
@@ -264,9 +227,9 @@ export default function CarrierDialog({
               <a
                 className="direct-connect-chip whatsapp-chip"
                 href={whatsappHref}
+                onClick={() => trackCarrier("whatsapp", c.id)}
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={trackPhone}
               >
                 <MessageCircle size={15} />
                 <span>WhatsApp в 1 клик</span>
@@ -275,6 +238,7 @@ export default function CarrierDialog({
             )}
             {c.website && (
               <a
+                onClick={() => trackCarrier("website", c.id)}
                 className="direct-connect-chip"
                 href={
                   c.website.startsWith("http")
@@ -308,7 +272,7 @@ export default function CarrierDialog({
               className={tab === "reviews" ? "active" : ""}
               onClick={() => setTab("reviews")}
             >
-              Отзывы и оценки <small>{c.reviews}</small>
+              Отзывы <small>{ratingNow.count}</small>
             </button>
           </div>
           {tab === "about" ? (
@@ -399,7 +363,10 @@ export default function CarrierDialog({
             <div className="detail-section">
               <RealReviews
                 carrierId={c.id}
-                onReviewChanged={onReviewChanged}
+                onChanged={(summary) => {
+                  setRatingNow(summary);
+                  onReviewsChanged?.(c.id, summary);
+                }}
               />
             </div>
           )}
@@ -408,12 +375,7 @@ export default function CarrierDialog({
               <small>Прямой тариф перевозчика</small>
               <strong>от {money(c.price)}</strong>
             </div>
-            <Button
-              onClick={() => {
-                trackChatStart();
-                setStage("book");
-              }}
-            >
+            <Button onClick={() => setStage("book")}>
               <MessageSquareText size={16} />
               Написать в чат / Заявка
               <ArrowRight size={15} />
@@ -426,6 +388,21 @@ export default function CarrierDialog({
             </p>
           )}
         </>
+      ) : signedInRole !== "customer" ? (
+        <div className="booking-login-gate">
+          <MessageSquareText size={26} />
+          <h3>{signedInRole === "carrier" ? "Заявки отправляют заказчики" : "Войдите, чтобы отправить заявку"}</h3>
+          <p>
+            {signedInRole === "carrier"
+              ? "Вы вошли как перевозчик. Чтобы заказать транспорт, войдите в аккаунт заказчика."
+              : "Ответ перевозчика, счёт с реквизитами и документы придут в раздел «Мои заявки и чаты» и на вашу почту. Регистрация бесплатна и занимает минуту."}
+          </p>
+          <div className="booking-login-actions">
+            <a className="deal-pay-link" href={`/account?role=customer&mode=login&next=${encodeURIComponent(`/?carrier=${c.id}`)}`}>Войти</a>
+            <a className="customer-paid-btn" href={`/account?role=customer&next=${encodeURIComponent(`/?carrier=${c.id}`)}`}>Зарегистрироваться</a>
+            <button type="button" className="text-link" onClick={() => setStage("detail")}>Назад к перевозчику</button>
+          </div>
+        </div>
       ) : (
         <form onSubmit={submit} className="booking-form">
           <Honeypot />
@@ -547,7 +524,7 @@ export default function CarrierDialog({
             </Field>
           </div>
 
-          <details className="secure-form-note" open={isChildrenTrip}>
+          <details className="secure-form-note" open={isChildrenTrip || dateBusy}>
             <summary>
               <CalendarDays size={15} />
               Время выезда, адрес подачи, организация / школа и email
@@ -599,36 +576,26 @@ export default function CarrierDialog({
                 <input
                   type="date"
                   value={draft.date}
+                  aria-invalid={dateBusy}
                   onChange={(e) => setDraft({ ...draft, date: e.target.value })}
                 />
               </Field>
             </div>
           </details>
 
-          <div className="booking-consents-box">
-            <label className="consent">
-              <input name="consentPd" type="checkbox" required />
-              <span>
-                Даю согласие на обработку моих персональных данных (ФИО, телефон, email, организация) в соответствии с 152-ФЗ и передачу контактов перевозчику для согласования поездки.
-              </span>
-            </label>
-            <label className="consent">
-              <input name="consentPolicy" type="checkbox" required />
-              <span>
-                Ознакомлен и согласен с{" "}
-                <a href="/privacy" target="_blank" rel="noopener noreferrer">
-                  Политикой конфиденциальности и условиями сервиса
-                </a>
-              </span>
-            </label>
-          </div>
+          {dateBusy && (
+            <Notice error>
+              Перевозчик отметил {dateText(draft.date, true)} как занятую дату. Выберите другую дату выезда в параметрах поездки или другого перевозчика.
+            </Notice>
+          )}
+          <ConsentChecks publication="Согласен(на) на передачу моих контактов и данных заявки выбранному перевозчику" />
           {error && <Notice error>{error}</Notice>}
           <div className="form-actions">
             <small>
               <ShieldCheck size={15} />
               Оплата поездки — напрямую перевозчику после согласования в чате
             </small>
-            <Button type="submit" busy={busy}>
+            <Button type="submit" busy={busy} disabled={dateBusy}>
               <MessageSquareText size={16} />
               Открыть чат с перевозчиком
               <ArrowRight size={16} />

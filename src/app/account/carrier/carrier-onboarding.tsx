@@ -24,9 +24,9 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
-  TrendingUp,
   UserRound,
   UsersRound,
+  BarChart3,
 } from "lucide-react";
 import type { PublicUser } from "@/lib/auth";
 import { AMENITIES, BUS_CLASSES, KINDS, money, plural } from "@/lib/types";
@@ -41,8 +41,7 @@ import {
   SubscriptionTab,
   TendersTab,
 } from "./carrier-tabs";
-import { CarrierAnalyticsTab } from "./carrier-analytics-tab";
-import { CarrierCalendarTab } from "./carrier-calendar-tab";
+import CarrierAnalyticsTab from "./carrier-analytics";
 
 const DEFAULT_BUS_PHOTO = "/images/white-coach.jpg";
 
@@ -55,9 +54,7 @@ export default function CarrierOnboarding() {
   const [error, setError] = useState("");
 
   const [showConditions, setShowConditions] = useState(false);
-  const [tab, setTab] = useState<
-    "fleet" | "calendar" | "analytics" | "orders" | "tenders" | "subscription"
-  >("fleet");
+  const [tab, setTab] = useState<"fleet" | "subscription" | "tenders" | "orders" | "analytics">("fleet");
   const [companyModalOpen, setCompanyModalOpen] = useState(false);
   const [vehicleModal, setVehicleModal] = useState<"create" | CarrierVehicleItem | null>(null);
   const [calendarModalOpen, setCalendarModalOpen] = useState(false);
@@ -469,7 +466,7 @@ export default function CarrierOnboarding() {
                   {data.profile.status === "approved"
                     ? "Заказчики видят ваш автопарк, фотографии, прямые контакты и могут отправлять заявки без комиссии."
                     : data.profile.status === "pending_review"
-                      ? "Как только владелец площадки подтвердит документы, карточка появится на главной странице и начнётся отсчёт срока размещения."
+                      ? "Сотрудники TransPort проверяют документы и данные компании — обычно в течение 3 рабочих дней. После одобрения карточка появится в каталоге и начнётся отсчёт срока размещения."
                       : !data.paid
                         ? data.promo.available
                           ? `Активируйте бесплатный период по ИНН (осталось ${data.promo.remaining} мест) или оплатите подписку во вкладке «Подписка и счета».`
@@ -508,7 +505,7 @@ export default function CarrierOnboarding() {
               )}
             </div>
 
-            {/* Вкладки кабинета перевозчика */}
+            {/* 4 вкладки кабинета (Скриншот 5) */}
             <div className="tabs partner-tabs">
               <button
                 type="button"
@@ -520,22 +517,19 @@ export default function CarrierOnboarding() {
               </button>
               <button
                 type="button"
-                className={tab === "calendar" ? "active" : ""}
-                onClick={() => setTab("calendar")}
-                title="Отметить дни, когда транспорт занят (скрывается из поиска)"
+                className={tab === "subscription" ? "active" : ""}
+                onClick={() => setTab("subscription")}
               >
-                <CalendarDays size={16} />
-                Календарь дат
-                <small>{data.profile.unavailableDates?.length || 0}</small>
+                <CreditCard size={16} />
+                Подписка и счета <small>{data.payments.length}</small>
               </button>
               <button
                 type="button"
-                className={tab === "analytics" ? "active" : ""}
-                onClick={() => setTab("analytics")}
-                title="Просмотры, клики и внимание заказчиков к вашей карточке"
+                className={tab === "tenders" ? "active" : ""}
+                onClick={() => setTab("tenders")}
               >
-                <TrendingUp size={16} />
-                Аналитика карточки
+                <Megaphone size={16} />
+                Биржа заказов (Тендеры) <small>{tendersCount}</small>
               </button>
               <button
                 type="button"
@@ -547,36 +541,22 @@ export default function CarrierOnboarding() {
               </button>
               <button
                 type="button"
-                className={tab === "tenders" ? "active" : ""}
-                onClick={() => setTab("tenders")}
+                className={tab === "analytics" ? "active" : ""}
+                onClick={() => setTab("analytics")}
               >
-                <Megaphone size={16} />
-                Биржа заказов <small>{tendersCount}</small>
-              </button>
-              <button
-                type="button"
-                className={tab === "subscription" ? "active" : ""}
-                onClick={() => setTab("subscription")}
-              >
-                <CreditCard size={16} />
-                Подписка и счета <small>{data.payments.length}</small>
+                <BarChart3 size={16} />
+                Аналитика карточки
               </button>
             </div>
 
-            {tab === "calendar" ? (
-              <CarrierCalendarTab
-                initialDates={data.profile.unavailableDates || []}
-                onSaved={refresh}
-                onNotify={notify}
-              />
-            ) : tab === "analytics" ? (
-              <CarrierAnalyticsTab onNotify={notify} />
-            ) : tab === "subscription" ? (
+            {tab === "subscription" ? (
               <SubscriptionTab user={user} data={data} busy={busy} onCall={call} />
             ) : tab === "tenders" ? (
               <TendersTab data={data} onCountChange={setTendersCount} onNotify={notify} />
             ) : tab === "orders" ? (
               <OrdersTab data={data} onCountChange={setOrdersCount} onNotify={notify} />
+            ) : tab === "analytics" ? (
+              <CarrierAnalyticsTab onOpenCalendar={() => setCalendarModalOpen(true)} />
             ) : (
               /* ================= ВКЛАДКА «МОЙ АВТОПАРК И ПРОФИЛЬ» ================= */
               <div className="carrier-fleet-section">

@@ -1,11 +1,14 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { carrierOrderMessages, carrierOrders, carrierProfiles } from "@/db/schema";
+import { carrierOrderMessages, carrierOrders, carrierProfiles, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
+import { customerDealsLink, dealNumber, notify, readOrderRequest, saveFiles, tripDayReached, UploadError, withConversation } from "@/lib/order-chat";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 const json = (body: object, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
+const rub = (value: number) => `${new Intl.NumberFormat("ru-RU").format(value)} ₽`;
 
 async function getCarrierUser() {
   const user = await getCurrentUser();
@@ -20,23 +23,7 @@ export async function GET() {
       .where(eq(carrierOrders.carrierUserId, user.id))
       .orderBy(desc(carrierOrders.updatedAt))
       .limit(100);
-    const ids = orders.map((o) => o.id);
-    const messages = ids.length
-      ? await db.select().from(carrierOrderMessages)
-          .where(inArray(carrierOrderMessages.orderId, ids))
-          .orderBy(asc(carrierOrderMessages.createdAt))
-      : [];
-    return json({
-      orders: orders.map((o) => ({
-        ...o,
-        createdAt: o.createdAt.toISOString(),
-        updatedAt: o.updatedAt.toISOString(),
-        messages: messages.filter((m) => m.orderId === o.id).map((m) => ({
-          ...m,
-          createdAt: m.createdAt.toISOString(),
-        })),
-      })),
-    });
+    return json({ orders: await withConversation(orders) });
   } catch {
     return json({ error: "Не удалось загрузить входящие заявки." }, 500);
   }
@@ -46,11 +33,12 @@ export async function POST(request: Request) {
   const user = await getCarrierUser();
   if (!user) return json({ error: "Войдите как перевозчик." }, 403);
   let body: Record<string, unknown>;
+  let files: Awaited<ReturnType<typeof readOrderRequest>>["files"];
   try {
-    const parsed: unknown = await request.json();
-    if (!parsed || typeof parsed !== "object") throw new Error("bad");
-    body = parsed as Record<string, unknown>;
-  } catch { return json({ error: "Некорректные данные." }, 400); }
+    ({ fields: body, files } = await readOrderRequest(request));
+  } catch (cause) {
+    return json({ error: cause instanceof UploadError ? cause.message : "Некорректные данные." }, 400);
+  }
 
   const orderId = Number(body.orderId);
   const action = typeof body.action === "string" ? body.action : "message";
@@ -64,103 +52,124 @@ export async function POST(request: Request) {
 
     const [profile] = await db.select().from(carrierProfiles).where(eq(carrierProfiles.userId, user.id)).limit(1);
     const senderName = profile?.companyName || user.companyName || user.name;
+    const [customer] = order.customerUserId
+      ? await db.select({ email: users.email }).from(users).where(eq(users.id, order.customerUserId)).limit(1)
+      : [];
+    const customerEmail = customer?.email || order.email || null;
+    const deal = dealNumber(order.id);
 
     if (action === "message") {
+      if (order.status === "cancelled") return json({ error: "Заказчик отменил эту заявку." }, 409);
       const text = typeof body.body === "string" ? body.body.trim().slice(0, 2000) : "";
-      const offerAmount = body.offerAmount ? Number(body.offerAmount) : null;
-      const offerPaymentUrl = typeof body.offerPaymentUrl === "string" ? body.offerPaymentUrl.trim().slice(0, 500) : null;
-      const offerRequisites = typeof body.offerRequisites === "string" ? body.offerRequisites.trim().slice(0, 1000) : null;
-      const offerPurpose = typeof body.offerPurpose === "string" ? body.offerPurpose.trim().slice(0, 500) : null;
-      const offerVat = typeof body.offerVat === "string" ? body.offerVat.trim().slice(0, 100) : null;
-
-      let attachmentName: string | null = null;
-      let attachmentUrl: string | null = null;
-      let attachmentMime: string | null = null;
-      let attachmentSize: number | null = null;
-
-      if (typeof body.attachmentUrl === "string" && body.attachmentUrl.length > 0) {
-        const rawUrl = body.attachmentUrl.trim();
-        if ((rawUrl.startsWith("data:") || rawUrl.startsWith("https://")) && rawUrl.length <= 15_000_000) {
-          attachmentUrl = rawUrl;
-          attachmentName = typeof body.attachmentName === "string" ? body.attachmentName.trim().slice(0, 255) : "document";
-          attachmentMime = typeof body.attachmentMime === "string" ? body.attachmentMime.trim().slice(0, 100) : "application/octet-stream";
-          attachmentSize = typeof body.attachmentSize === "number" && Number.isInteger(body.attachmentSize) ? body.attachmentSize : null;
-        }
-      }
-
-      if (!text && !offerAmount && !attachmentUrl) {
-        return json({ error: "Введите сообщение, сумму предложения или прикрепите документ." }, 400);
-      }
+      const rawAmount = typeof body.offerAmount === "string" || typeof body.offerAmount === "number" ? String(body.offerAmount).trim() : "";
+      const offerAmount = rawAmount ? Number(rawAmount) : null;
+      const offerPaymentUrl = typeof body.offerPaymentUrl === "string" ? body.offerPaymentUrl.trim().slice(0, 500) : "";
+      const offerRequisites = typeof body.offerRequisites === "string" ? body.offerRequisites.trim().slice(0, 1500) : "";
+      if (!text && !offerAmount && !files.length) return json({ error: "Введите сообщение, сумму счёта или приложите файл." }, 400);
       if (offerAmount !== null && (!Number.isInteger(offerAmount) || offerAmount < 100 || offerAmount > 50_000_000)) {
-        return json({ error: "Укажите корректную сумму в рублях." }, 400);
+        return json({ error: "Укажите сумму счёта целым числом от 100 ₽." }, 400);
+      }
+      if (offerPaymentUrl && !/^https:\/\/[^\s]+$/i.test(offerPaymentUrl)) {
+        return json({ error: "Ссылка на оплату должна начинаться с https://" }, 400);
+      }
+      if (!offerAmount && (offerPaymentUrl || offerRequisites)) {
+        return json({ error: "Чтобы выставить счёт, укажите сумму к оплате." }, 400);
       }
 
-      await db.insert(carrierOrderMessages).values({
+      const [message] = await db.insert(carrierOrderMessages).values({
         orderId: order.id,
         senderRole: "carrier",
         senderName,
-        body: text || (offerAmount ? `Выставлен счёт на сумму ${new Intl.NumberFormat("ru-RU").format(offerAmount)} ₽` : `Прикреплён документ: ${attachmentName || "файл"}`),
+        body: text || (offerAmount ? `Выставлен счёт на сумму ${rub(offerAmount)}` : files.length === 1 ? `Файл: ${files[0].fileName}` : `Файлы: ${files.length} шт.`),
         offerAmount: offerAmount || null,
-        offerPaymentUrl: offerPaymentUrl || null,
-        offerRequisites: offerRequisites || null,
-        offerPurpose: offerPurpose || null,
-        offerVat: offerVat || null,
-        attachmentName: attachmentName || null,
-        attachmentUrl: attachmentUrl || null,
-        attachmentMime: attachmentMime || null,
-        attachmentSize: attachmentSize || null,
-      });
+        offerPaymentUrl: offerAmount ? offerPaymentUrl || null : null,
+        offerRequisites: offerAmount ? offerRequisites || null : null,
+      }).returning({ id: carrierOrderMessages.id });
+      await saveFiles(order.id, message.id, "carrier", files);
 
-      const nextStatus = offerAmount ? "approved" : order.status;
       await db.update(carrierOrders)
         .set({
           amount: offerAmount ?? order.amount,
-          status: nextStatus,
+          status: offerAmount && order.status === "pending" ? "approved" : order.status,
+          // A new invoice supersedes any earlier payment report.
+          customerReportedPaidAt: offerAmount ? null : order.customerReportedPaidAt,
           updatedAt: new Date(),
         })
         .where(eq(carrierOrders.id, order.id));
+
+      if (offerAmount) {
+        await notify(customerEmail, `Счёт по заявке ${deal}: ${rub(offerAmount)}`, [
+          "Здравствуйте!",
+          `${senderName} выставил счёт по вашей заявке ${deal} (${order.origin} → ${order.destination}, ${order.tripDate}).`,
+          `Сумма к оплате: ${rub(offerAmount)}.`,
+          files.length ? `Приложено документов: ${files.length}.` : "",
+          "Реквизиты, ссылка на оплату и документы — в чате сделки. Оплата производится напрямую перевозчику.",
+          `Открыть сделку: ${customerDealsLink()}`,
+        ].filter(Boolean));
+      } else if (files.length) {
+        await notify(customerEmail, `Перевозчик прислал документы по заявке ${deal}`, [
+          `${senderName} приложил файлы к заявке ${deal}.`,
+          `Открыть сделку: ${customerDealsLink()}`,
+        ]);
+      }
+      return json({ ok: true });
+    }
+
+    if (action === "markCompleted") {
+      if (order.status === "completed") return json({ error: "Заказчик уже подтвердил поездку — сделка завершена." }, 409);
+      if (order.status !== "approved" && order.status !== "paid") {
+        return json({ error: "Отметить рейс выполненным можно в подтверждённой или оплаченной сделке." }, 409);
+      }
+      if (!tripDayReached(order.tripDate)) return json({ error: `Рейс можно отметить выполненным в день поездки (${order.tripDate}) или после.` }, 409);
+      if (order.carrierCompletedAt) return json({ error: "Вы уже отметили рейс. Ждём подтверждения заказчика." }, 409);
+      const now = new Date();
+      await db.update(carrierOrders).set({ carrierCompletedAt: now, updatedAt: now }).where(eq(carrierOrders.id, order.id));
+      await db.insert(carrierOrderMessages).values({
+        orderId: order.id, senderRole: "system", senderName: "TransPort",
+        body: "Перевозчик отметил рейс как выполненный. Заказчик, подтвердите, пожалуйста, что поездка состоялась.",
+      });
+      await notify(customerEmail, `Поездка ${order.origin} → ${order.destination} состоялась?`, [
+        "Здравствуйте!",
+        `${senderName} отметил рейс по заявке ${deal} (${order.tripDate}) как выполненный.`,
+        "Пожалуйста, подтвердите, что поездка состоялась, и оцените перевозчика. Если что-то пошло не так — сообщите об этом в сделке.",
+        `Открыть сделку: ${customerDealsLink()}`,
+      ]);
       return json({ ok: true });
     }
 
     if (action === "status") {
       const status = body.status;
-      if (
-        status !== "approved" &&
-        status !== "paid" &&
-        status !== "completed" &&
-        status !== "declined" &&
-        status !== "pending"
-      ) {
+      if (status !== "approved" && status !== "paid" && status !== "declined" && status !== "pending") {
         return json({ error: "Неверный статус заявки." }, 400);
       }
-      const reasonStr = typeof body.reason === "string" ? body.reason.trim().slice(0, 500) : "";
+      if (order.status === "cancelled") return json({ error: "Заказчик отменил эту заявку." }, 409);
+      if (order.status === "completed") return json({ error: "Сделка завершена — статус больше не меняется." }, 409);
       const statusText: Record<string, string> = {
-        approved: "Перевозчик подтвердил заявку и выставил счёт.",
-        paid: "Перевозчик отметил заявку как оплаченную.",
-        completed: "🏁 Перевозчик отметил поездку как успешно выполненную. Заказчику отправлено уведомление для подтверждения и оценки качества.",
-        declined: reasonStr ? `Перевозчик отклонил заявку: ${reasonStr}` : "Перевозчик отклонил заявку.",
+        approved: "Перевозчик подтвердил заявку.",
+        paid: "Перевозчик подтвердил получение оплаты.",
+        declined: "Перевозчик отклонил заявку.",
         pending: "Заявка возвращена в работу.",
       };
-      await db
-        .update(carrierOrders)
-        .set({
-          status,
-          declineReason: status === "declined" ? (reasonStr || "Отклонено перевозчиком в чате сделки") : null,
-          completedAt: status === "completed" ? new Date() : null,
-          updatedAt: new Date(),
-        })
-        .where(eq(carrierOrders.id, order.id));
+      await db.update(carrierOrders).set({ status, updatedAt: new Date() }).where(eq(carrierOrders.id, order.id));
       await db.insert(carrierOrderMessages).values({
         orderId: order.id,
         senderRole: "system",
         senderName: "TransPort",
         body: statusText[status],
       });
+      if (status !== "pending") {
+        await notify(customerEmail, `Заявка ${deal}: ${statusText[status].toLowerCase().replace(/\.$/, "")}`, [
+          `${senderName}: ${statusText[status]}`,
+          `Маршрут: ${order.origin} → ${order.destination}, ${order.tripDate} в ${order.tripTime}.`,
+          `Открыть сделку: ${customerDealsLink()}`,
+        ]);
+      }
       return json({ ok: true });
     }
 
     return json({ error: "Неизвестное действие." }, 400);
-  } catch {
+  } catch (cause) {
+    if (cause instanceof UploadError) return json({ error: cause.message }, 400);
     return json({ error: "Не удалось обновить заявку." }, 500);
   }
 }

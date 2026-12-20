@@ -1,174 +1,101 @@
-import { and, desc, eq, gte, or } from "drizzle-orm";
+import { and, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
-import {
-  carrierActivityEvents,
-  carrierOrders,
-  carrierProfiles,
-  carrierReviews,
-  catalogEntries,
-} from "@/db/schema";
+import { carrierEvents, carrierOrders, carrierReviews, routeSearches } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
+import { todayMoscow } from "@/lib/order-chat";
 import { getShared } from "@/lib/platform-store";
-
-import { sql } from "drizzle-orm";
+import { normalizeCityKey } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
-const json = (body: object, status = 200) =>
-  Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
+const json = (body: object, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
-const dateKey = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const shiftDay = (day: string, delta: number) => {
+  const d = new Date(`${day}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + delta);
+  return d.toISOString().slice(0, 10);
+};
 
-async function ensureEventsTable() {
-  try {
-    await db.execute(sql`
-      CREATE TABLE IF NOT EXISTS carrier_activity_events (
-        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-        carrier_id integer NOT NULL,
-        carrier_user_id uuid,
-        event_type text NOT NULL,
-        source text DEFAULT 'catalog',
-        device text DEFAULT 'desktop',
-        created_at timestamp with time zone DEFAULT now() NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS carrier_activity_carrier_created_idx ON carrier_activity_events (carrier_id, created_at);
-      CREATE INDEX IF NOT EXISTS carrier_activity_user_created_idx ON carrier_activity_events (carrier_user_id, created_at);
-    `);
-  } catch (e) {
-    console.error("[carrier-analytics] ensureEventsTable notice:", e);
-  }
-}
+type Totals = { impressions: number; views: number; visitors: number; phone: number; whatsapp: number; website: number; bookingStarts: number; favorites: number; orders: number; completed: number };
 
-export async function GET() {
+/** Activity of the signed-in carrier's own catalog card: current period vs the previous one. */
+export async function GET(request: Request) {
   const user = await getCurrentUser();
-  if (!user || user.role !== "carrier") {
-    return json({ error: "Войдите как перевозчик." }, 403);
-  }
-
-  await ensureEventsTable();
-
+  if (!user || user.role !== "carrier") return json({ error: "Войдите как перевозчик." }, 403);
+  const requested = Number(new URL(request.url).searchParams.get("days"));
+  const days = [7, 30, 90].includes(requested) ? requested : 30;
   try {
-    const [shared, profile] = await Promise.all([
-      getShared().catch(() => ({ carriers: [] })),
-      db.select().from(carrierProfiles).where(eq(carrierProfiles.userId, user.id)).limit(1).catch(() => []),
+    const shared = await getShared();
+    const card = shared.carriers.find((c) => c.ownerUserId === user.id);
+    if (!card) return json({ published: false, days });
+
+    const today = todayMoscow();
+    const from = shiftDay(today, -(days - 1));
+    const prevFrom = shiftDay(from, -days);
+    const fromTs = new Date(`${from}T00:00:00+03:00`);
+    const prevTs = new Date(`${prevFrom}T00:00:00+03:00`);
+
+    const [events, visitors, orders, reviews, searches] = await Promise.all([
+      db.select({ day: carrierEvents.day, type: carrierEvents.type, n: sql<number>`count(*)::int` }).from(carrierEvents)
+        .where(and(eq(carrierEvents.carrierId, card.id), gte(carrierEvents.day, prevFrom))).groupBy(carrierEvents.day, carrierEvents.type),
+      db.select({ current: sql<number>`count(distinct ${carrierEvents.visitorHash}) filter (where ${carrierEvents.day} >= ${from})::int`,
+        previous: sql<number>`count(distinct ${carrierEvents.visitorHash}) filter (where ${carrierEvents.day} < ${from})::int` })
+        .from(carrierEvents).where(and(eq(carrierEvents.carrierId, card.id), gte(carrierEvents.day, prevFrom), inArray(carrierEvents.type, ["view", "phone", "whatsapp", "website", "booking_start", "favorite"]))),
+      db.select({ createdAt: carrierOrders.createdAt, completedAt: carrierOrders.completedAt }).from(carrierOrders)
+        .where(and(eq(carrierOrders.carrierUserId, user.id), gte(carrierOrders.createdAt, prevTs))),
+      db.select({ c: carrierReviews.cleanliness, d: carrierReviews.driving, p: carrierReviews.politeness, t: carrierReviews.punctuality, createdAt: carrierReviews.createdAt })
+        .from(carrierReviews).where(eq(carrierReviews.carrierId, card.id)),
+      db.select({ origin: routeSearches.originCity, destination: routeSearches.destinationCity }).from(routeSearches)
+        .where(and(gte(routeSearches.createdAt, fromTs), lt(routeSearches.createdAt, new Date()))).limit(5000),
     ]);
 
-    let orders: { id: number; status: string; createdAt: Date }[] = [];
-    try {
-      orders = await db
-        .select({
-          id: carrierOrders.id,
-          status: carrierOrders.status,
-          createdAt: carrierOrders.createdAt,
-        })
-        .from(carrierOrders)
-        .where(eq(carrierOrders.carrierUserId, user.id))
-        .orderBy(desc(carrierOrders.createdAt));
-    } catch (err) {
-      console.error("[carrier-analytics] orders query notice:", err);
-      orders = [];
+    const empty = (): Totals => ({ impressions: 0, views: 0, visitors: 0, phone: 0, whatsapp: 0, website: 0, bookingStarts: 0, favorites: 0, orders: 0, completed: 0 });
+    const current = empty(); const previous = empty();
+    const key: Record<string, keyof Totals> = { impression: "impressions", view: "views", phone: "phone", whatsapp: "whatsapp", website: "website", booking_start: "bookingStarts", favorite: "favorites" };
+    const series = new Map<string, { day: string; impressions: number; views: number; contacts: number; orders: number }>();
+    for (let i = 0; i < days; i++) { const d = shiftDay(from, i); series.set(d, { day: d, impressions: 0, views: 0, contacts: 0, orders: 0 }); }
+    for (const e of events) {
+      const target = e.day >= from ? current : previous;
+      target[key[e.type]] += e.n;
+      const point = series.get(e.day);
+      if (point) {
+        if (e.type === "impression") point.impressions += e.n;
+        else if (e.type === "view") point.views += e.n;
+        else if (e.type === "phone" || e.type === "whatsapp" || e.type === "website") point.contacts += e.n;
+      }
+    }
+    current.visitors = visitors[0]?.current ?? 0; previous.visitors = visitors[0]?.previous ?? 0;
+    for (const o of orders) {
+      const inCurrent = o.createdAt >= fromTs;
+      (inCurrent ? current : previous).orders += 1;
+      if (inCurrent) { const p = series.get(new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow" }).format(o.createdAt)); if (p) p.orders += 1; }
+      if (o.completedAt) (o.completedAt >= fromTs ? current : previous).completed += o.completedAt >= prevTs ? 1 : 0;
     }
 
-    // Find matched carrier card in shared/catalog
-    const matchedCard = shared.carriers.find(
-      (c) =>
-        c.ownerUserId === user.id ||
-        (user.inn && c.inn === user.inn) ||
-        (profile[0]?.inn && c.inn === profile[0].inn),
-    );
-    const carrierId = matchedCard?.id ?? null;
-
-    // Events from the last 30 days
-    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-    const eventsCondition = carrierId
-      ? or(
-          eq(carrierActivityEvents.carrierUserId, user.id),
-          eq(carrierActivityEvents.carrierId, carrierId),
-        )
-      : eq(carrierActivityEvents.carrierUserId, user.id);
-
-    let rawEvents: typeof carrierActivityEvents.$inferSelect[] = [];
-    try {
-      rawEvents = await db
-        .select()
-        .from(carrierActivityEvents)
-        .where(and(eventsCondition, gte(carrierActivityEvents.createdAt, thirtyDaysAgo)))
-        .orderBy(desc(carrierActivityEvents.createdAt))
-        .limit(1000);
-    } catch (err) {
-      console.error("[carrier-analytics] events query notice:", err);
-      rawEvents = [];
+    const cities = new Set((Array.isArray(card.cities) ? card.cities : []).map((c) => normalizeCityKey(String(c))).filter(Boolean));
+    const demand = new Map<string, number>();
+    for (const s of searches) {
+      if (!cities.has(normalizeCityKey(s.origin)) && !cities.has(normalizeCityKey(s.destination))) continue;
+      const k = `${s.origin} → ${s.destination}`;
+      demand.set(k, (demand.get(k) || 0) + 1);
     }
-
-    const impressions = rawEvents.filter((e) => e.eventType === "impression").length;
-    const cardViews = rawEvents.filter((e) => e.eventType === "card_view").length;
-    const phoneClicks = rawEvents.filter((e) => e.eventType === "phone_click").length;
-    const chatStarts = rawEvents.filter((e) => e.eventType === "chat_start").length;
-    const favoriteAdds = rawEvents.filter((e) => e.eventType === "favorite_add").length;
-
-    const totalOrders = orders.length;
-    const completedOrders = orders.filter((o) => o.status === "completed").length;
-    const paidOrders = orders.filter((o) => o.status === "paid").length;
-
-    // Conversion: from card views to inquiries / orders
-    const conversionPercent =
-      cardViews > 0 ? Math.min(100, Math.round(((totalOrders + chatStarts) / cardViews) * 100)) : 0;
-
-    // Daily breakdown for last 14 days
-    const days: { date: string; label: string; impressions: number; views: number; contacts: number; orders: number }[] = [];
-    for (let i = 13; i >= 0; i--) {
-      const d = new Date(Date.now() - i * 24 * 60 * 60 * 1000);
-      const key = dateKey(d);
-      const label = d.toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
-      const dayEvents = rawEvents.filter((e) => dateKey(e.createdAt) === key);
-      const dayOrders = orders.filter((o) => dateKey(o.createdAt) === key).length;
-      days.push({
-        date: key,
-        label,
-        impressions: dayEvents.filter((e) => e.eventType === "impression").length,
-        views: dayEvents.filter((e) => e.eventType === "card_view").length,
-        contacts: dayEvents.filter((e) => e.eventType === "phone_click" || e.eventType === "chat_start").length,
-        orders: dayOrders,
-      });
-    }
-
-    // Recent activity feed
-    const eventLabels: Record<string, string> = {
-      impression: "Показ карточки в результатах поиска",
-      card_view: "Заказчик открыл подробное описание автопарка",
-      phone_click: "Клик по номеру телефона диспетчерской",
-      chat_start: "Заказчик начал оформление заявки в чат",
-      favorite_add: "Карточка добавлена заказчиком в Избранное",
-    };
-
-    const recentFeed = rawEvents.slice(0, 15).map((e) => ({
-      id: e.id,
-      type: e.eventType,
-      title: eventLabels[e.eventType] || "Действие с карточкой",
-      device: e.device === "mobile" ? "Смартфон" : "Компьютер / планшет",
-      createdAt: e.createdAt.toISOString(),
-    }));
+    const ratingOf = (r: { c: number; d: number; p: number; t: number }) => (r.c + r.d + r.p + r.t) / 4;
 
     return json({
-      carrierId,
-      carrierName: profile[0]?.companyName || matchedCard?.name || user.companyName || user.name,
-      publishedInCatalog: Boolean(matchedCard && matchedCard.status === "active"),
-      profileStatus: profile[0]?.status || "draft",
-      metrics: {
-        impressions,
-        cardViews,
-        phoneClicks,
-        chatStarts,
-        favoriteAdds,
-        totalOrders,
-        completedOrders,
-        paidOrders,
-        conversionPercent,
+      published: true,
+      days,
+      carrier: { id: card.id, name: card.name },
+      current, previous,
+      series: [...series.values()],
+      reviews: {
+        total: reviews.length,
+        inPeriod: reviews.filter((r) => r.createdAt >= fromTs).length,
+        average: reviews.length ? Math.round((reviews.reduce((a, r) => a + ratingOf(r), 0) / reviews.length) * 10) / 10 : null,
       },
-      dailyStats: days,
-      recentFeed,
+      busyDates: (Array.isArray(card.unavailableDates) ? card.unavailableDates.map(String) : []).filter((d) => d >= today).length,
+      demand: [...demand.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([route, count]) => ({ route, count })),
+      generatedAt: new Date().toISOString(),
     });
   } catch {
-    return json({ error: "Не удалось загрузить аналитику перевозчика." }, 500);
+    return json({ error: "Не удалось загрузить аналитику." }, 500);
   }
 }

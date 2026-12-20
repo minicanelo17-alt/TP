@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import CarrierOnboarding from "./carrier-onboarding";
 import "../account.css";
 import "./onboarding.css";
+import "./carrier-analytics.css";
 
 export const metadata: Metadata = {
   title: "Размещение перевозчика — TransPort",

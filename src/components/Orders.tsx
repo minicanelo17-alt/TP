@@ -2,14 +2,12 @@
 import { CustomerBroadcastsPanel } from "./BroadcastCenter";
 import { DealChatOpgdCard } from "./ChildrenOpgdPanel";
 import { DispatchLink, RateTrip } from "./TripExtras";
-import RealReviews from "./RealReviews";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
   CalendarDays,
   Check,
-  CheckCircle2,
   ChevronRight,
   CircleCheck,
   ClipboardList,
@@ -23,7 +21,6 @@ import {
   Send,
   ShieldCheck,
   Sparkles,
-  Star,
   UsersRound,
   X,
 } from "lucide-react";
@@ -59,7 +56,6 @@ type EntityDialogProps = {
   onClose: () => void;
   onRefresh: () => Promise<void>;
   notify: Notify;
-  onReviewCarrier?: (carrierId: number) => void;
 };
 
 function fileToBase64(file: File): Promise<string> {
@@ -81,7 +77,6 @@ function OrderDialog({
   onClose,
   onRefresh,
   notify,
-  onReviewCarrier,
 }: EntityDialogProps) {
   const [detail, setDetail] = useState<Booking | null>(null);
   const [error, setError] = useState("");
@@ -123,7 +118,6 @@ function OrderDialog({
       reloadDetail={loadDetail}
       onRefresh={onRefresh}
       notify={notify}
-      onReviewCarrier={onReviewCarrier}
     />
   );
 }
@@ -135,7 +129,6 @@ function OrderChatContent({
   reloadDetail,
   onRefresh,
   notify,
-  onReviewCarrier,
 }: {
   b: Booking;
   provider: boolean;
@@ -143,12 +136,10 @@ function OrderChatContent({
   reloadDetail: () => Promise<void>;
   onRefresh: () => Promise<void>;
   notify: Notify;
-  onReviewCarrier?: (carrierId: number) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirmCancel, setConfirmCancel] = useState(false);
-  const [showInlineReviews, setShowInlineReviews] = useState(false);
   const [text, setText] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [showOfferBox, setShowOfferBox] = useState(false);
@@ -221,36 +212,7 @@ function OrderChatContent({
 
   const isClosed = ["cancelled", "declined"].includes(b.status);
   const isPaid = ["paid", "demo_paid"].includes(b.status);
-  const isCompleted = b.status === "completed";
-  const stepIndex = b.status === "pending" ? 0 : b.status === "approved" ? 1 : isCompleted ? 3 : 2;
   const counterpartyPhone = provider ? b.phone : b.carrierPhone;
-
-  const handleTripCompleted = async () => {
-    setBusy(true);
-    try {
-      await perform("completeTrip", { id: b.id, byCarrier: provider });
-      await fetch("/api/orders", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderId: b.id, action: "completeTrip" }),
-      }).catch(() => undefined);
-      await reloadDetail();
-      await onRefresh();
-      notify(
-        provider
-          ? "Рейс отмечен как завершённый. Заказчик приглашён оставить отзыв!"
-          : "Поездка успешно завершена! Пожалуйста, оцените качество обслуживания перевозчика.",
-      );
-      if (!provider) {
-        setShowInlineReviews(true);
-        if (onReviewCarrier) onReviewCarrier(b.carrierId);
-      }
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <Modal
@@ -267,20 +229,6 @@ function OrderChatContent({
           <span className="zero-fee-tag">0% комиссии TP</span>
         </div>
         <div className="deal-top-contacts">
-          {!provider && (
-            <button
-              type="button"
-              className="btn btn-secondary btn-small"
-              onClick={() => {
-                setShowInlineReviews((v) => !v);
-                if (onReviewCarrier) onReviewCarrier(b.carrierId);
-              }}
-              title="Поставить оценку перевозчику по этой поездке"
-            >
-              <Star size={13} fill="currentColor" />
-              <span>{showInlineReviews ? "Скрыть форму отзыва" : "Оценить перевозчика"}</span>
-            </button>
-          )}
           {counterpartyPhone && (
             <a
               className="direct-connect-chip compact"
@@ -294,90 +242,7 @@ function OrderChatContent({
       </div>
 
       {!isClosed && (
-        <Steps active={stepIndex} />
-      )}
-
-      {/* Вопрос и подтверждение завершения поездки */}
-      {!isClosed && !isCompleted && (isPaid || b.status === "approved") && (
-        <div className="trip-completion-banner">
-          <div className="trip-completion-info">
-            <CheckCircle2 size={20} className="trip-completion-icon" />
-            <div>
-              <strong>Поездка состоялась?</strong>
-              <p>
-                {provider
-                  ? "Если пассажиры доставлены и рейс выполнен, завершите заказ. Заказчик получит подтверждение и приглашение оценить качество работы вашей компании."
-                  : "Если рейс завершён и вы добрались до места назначения, подтвердите выполнение поездки. Сделка успешно закроется, и откроется форма оценки перевозчика."}
-              </p>
-            </div>
-          </div>
-          <div className="trip-completion-actions">
-            <button
-              type="button"
-              className="btn btn-primary btn-small"
-              disabled={busy}
-              onClick={handleTripCompleted}
-            >
-              <Check size={14} /> Да, поездка завершилась
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Поездка завершена: благодарность и предложение оценить */}
-      {isCompleted && (
-        <div className="trip-completed-banner">
-          <div className="trip-completion-info">
-            <Sparkles size={20} className="trip-completion-icon" />
-            <div>
-              <strong>🎉 Поездка успешно завершена · Сделка закрыта</strong>
-              <p>
-                {provider
-                  ? "Рейс выполнен в полном объёме. Заказчик приглашён оценить качество обслуживания вашей компании."
-                  : "Благодарим за поездку с TransPort! Пожалуйста, оцените качество перевозчика по 4 критериям — ваш отзыв поможет другим заказчикам."}
-              </p>
-            </div>
-          </div>
-          {!provider && (
-            <div className="trip-completion-actions">
-              <button
-                type="button"
-                className="btn btn-primary btn-small"
-                onClick={() => {
-                  setShowInlineReviews((v) => !v);
-                  if (onReviewCarrier) onReviewCarrier(b.carrierId);
-                }}
-              >
-                <Star size={14} fill="currentColor" />
-                {showInlineReviews ? "Скрыть форму отзыва" : "Оценить перевозчика"}
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Интерактивная форма отзыва прямо внутри сделки */}
-      {showInlineReviews && !provider && (
-        <div className="trip-review-inline-box">
-          <div className="trip-review-inline-header">
-            <h4>Оценка и отзыв о поездке ({b.carrierName})</h4>
-            <button
-              type="button"
-              className="trip-review-inline-close"
-              onClick={() => setShowInlineReviews(false)}
-              aria-label="Закрыть"
-            >
-              ✕
-            </button>
-          </div>
-          <RealReviews
-            carrierId={b.carrierId}
-            onReviewChanged={async () => {
-              await onRefresh();
-              notify("Спасибо! Ваш отзыв сохранён.");
-            }}
-          />
-        </div>
+        <Steps active={b.status === "pending" ? 0 : isPaid ? 2 : 1} />
       )}
 
       <DealChatOpgdCard
@@ -793,7 +658,6 @@ export default function Orders({
   onRefresh,
   notify,
   toSearch,
-  onReviewCarrier,
 }: {
   rows: Booking[];
   broadcasts?: RouteBroadcast[];
@@ -804,7 +668,6 @@ export default function Orders({
   onRefresh: () => Promise<void>;
   notify: Notify;
   toSearch: () => void;
-  onReviewCarrier?: (carrierId: number) => void;
 }) {
   const [filter, setFilter] = useState("all");
   const [selected, setSelected] = useState<number | null>(initialOrderId);
@@ -821,8 +684,7 @@ export default function Orders({
       filter === "all" ||
       (filter === "active" && ["pending", "approved"].includes(b.status)) ||
       (filter === "paid" && ["paid", "demo_paid"].includes(b.status)) ||
-      (filter === "completed" && b.status === "completed") ||
-      (filter === "closed" && ["cancelled", "declined", "completed"].includes(b.status)),
+      (filter === "closed" && ["cancelled", "declined"].includes(b.status)),
   );
 
   return (
@@ -853,9 +715,8 @@ export default function Orders({
         {[
           ["all", "Все сделки"],
           ["active", "В работе"],
-          ["paid", "Оплаченные"],
-          ["completed", "Завершённые"],
-          ["closed", "Архив"],
+          ["paid", "Забронированные"],
+          ["closed", "Закрытые"],
         ].map(([val, l]) => (
           <button
             className={filter === val ? "active" : ""}
@@ -918,27 +779,14 @@ export default function Orders({
               </div>
               <div className="order-card-right">
                 <strong>{money(b.amount)}</strong>
-                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", justifyContent: "flex-end" }}>
-                  {!provider && onReviewCarrier && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-small"
-                      onClick={() => onReviewCarrier(b.carrierId)}
-                      title="Поставить оценку перевозчику по этой поездке"
-                    >
-                      <Star size={13} fill="currentColor" />
-                      Оценить
-                    </button>
-                  )}
-                  <button
-                    className="btn btn-primary"
-                    onClick={() => setSelected(b.id)}
-                  >
-                    <MessageSquareText size={14} />
-                    Открыть чат
-                    <ChevronRight size={14} />
-                  </button>
-                </div>
+                <button
+                  className="btn btn-primary"
+                  onClick={() => setSelected(b.id)}
+                >
+                  <MessageSquareText size={14} />
+                  Открыть чат
+                  <ChevronRight size={14} />
+                </button>
               </div>
             </article>
           ))}
@@ -951,7 +799,6 @@ export default function Orders({
           onClose={() => setSelected(null)}
           onRefresh={onRefresh}
           notify={notify}
-          onReviewCarrier={onReviewCarrier}
         />
       )}
     </section>

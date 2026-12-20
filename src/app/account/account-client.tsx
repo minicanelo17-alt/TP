@@ -3,9 +3,11 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, BusFront, Check, CircleAlert, KeyRound, LockKeyhole, LogOut, ShieldCheck, UserRound, UsersRound } from "lucide-react";
 import type { PublicUser } from "@/lib/auth";
+import ConsentChecks from "@/components/ConsentChecks";
 
 const allowedReturn = () => {
   const next = new URLSearchParams(window.location.search).get("next");
+  if (next && /^\/\?carrier=\d{1,9}(&tab=reviews)?$/.test(next)) return next;
   return ["/?view=orders", "/?view=favorites", "/?view=security"].includes(next || "") ? next : null;
 };
 
@@ -146,29 +148,8 @@ export default function AccountClient() {
                 <label>Email<input name="email" type="email" required maxLength={254} autoComplete="email" placeholder="name@example.ru" /></label>
                 <label>Пароль<input name="password" type="password" required minLength={mode === "register" ? 12 : 1} maxLength={128} autoComplete={mode === "register" ? "new-password" : "current-password"} placeholder={mode === "register" ? "Не менее 12 символов" : "Введите пароль"} /></label>
                 {mode === "login" && <a href="/account/reset" className="justify-self-end text-xs font-bold text-[#a6ff6b] hover:underline">Забыли пароль?</a>}
-                {mode === "register" && (
-                  <div className="auth-consents">
-                    <label className="auth-consent-label">
-                      <input type="checkbox" name="consentPd" required />
-                      <span>
-                        Даю{" "}
-                        <a href="/privacy" target="_blank" rel="noopener noreferrer">
-                          согласие на обработку персональных данных
-                        </a>
-                      </span>
-                    </label>
-                    <label className="auth-consent-label">
-                      <input type="checkbox" name="consentPolicy" required />
-                      <span>
-                        Ознакомлен(а) и согласен(на) с{" "}
-                        <a href="/privacy" target="_blank" rel="noopener noreferrer">
-                          Политикой конфиденциальности
-                        </a>
-                      </span>
-                    </label>
-                  </div>
-                )}
                 {error && <div role="alert" className="auth-error"><CircleAlert size={16} />{error}</div>}
+                {mode === "register" && <ConsentChecks />}
                 <button className="auth-submit" type="submit" disabled={busy}>{busy ? "Подождите…" : mode === "register" ? "Зарегистрироваться" : "Войти"}<ArrowRight size={17} /></button>
               </form>
               <p className="auth-footnote"><LockKeyhole size={15} /> {mode === "register" ? "Регистрация заказчика бесплатна. Публикация перевозчика требует проверки и оформления подписки." : "Нет аккаунта? Переключитесь на вкладку «Регистрация»."}</p>
