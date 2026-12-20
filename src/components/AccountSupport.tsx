@@ -313,10 +313,10 @@ export function SupportDialog({
           <span className="empty-icon">
             <Check size={30} />
           </span>
-          <h3>Обращение №{ticket} принято</h3>
+          <h3>Обращение принято</h3>
           <p>
-            Ваш вопрос зашифрован и передан в службу поддержки TransPort. Ответ
-            придёт на указанный email.
+            Ваш вопрос передан в службу поддержки TransPort. Ответ придёт на
+            указанный email.
           </p>
           <Button onClick={onClose}>Хорошо</Button>
         </div>
