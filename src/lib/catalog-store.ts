@@ -1,4 +1,3 @@
-import { toPublicCarrier, type PublicCarrier } from "@/lib/public-carrier";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { carrierReviews, catalogEntries } from "@/db/schema";
@@ -46,9 +45,4 @@ export async function getCatalog(trip?: Trip): Promise<Carrier[]> {
       matchesCities &&
       !carrier.unavailableDates?.includes(trip.date);
   }).sort((a, b) => Number(Boolean(a.demo)) - Number(Boolean(b.demo)) || b.rating - a.rating || b.reviews - a.reviews || a.id - b.id);
-}
-/** Каталог для анонимного посетителя: без контактов и служебных полей. */
-export async function getPublicCatalog(): Promise<PublicCarrier[]> {
-  const all = await getCatalog();
-  return all.map(toPublicCarrier);
 }

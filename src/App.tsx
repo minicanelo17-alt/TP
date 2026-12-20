@@ -1,16 +1,9 @@
 import { useEffect, useState } from "react";
 import Marketplace from "@/components/Marketplace";
 import { mockGet, publicAds, heroTagline } from "@/lib/mock-server";
-import type { Workspace } from "@/lib/types";
-import type { PublicCarrier } from "@/lib/public-carrier";
+import type { Carrier, Workspace } from "@/lib/types";
 
-export default function App({
-  catalog,
-  available,
-}: {
-  catalog: PublicCarrier[];
-  available: PublicCarrier[];
-}) {
+export default function App({ catalog, available }: { catalog: Carrier[]; available: Carrier[] }) {
   const [carrierDemo, setCarrierDemo] = useState<Workspace | null>(null);
 
   useEffect(() => {

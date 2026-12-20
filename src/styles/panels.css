@@ -162,77 +162,18 @@
   color: #9d4c34;
 }
 .consent {
-  display: flex !important;
-  flex-direction: row !important;
-  align-items: flex-start !important;
-  gap: 10px !important;
-  font-size: 12px !important;
-  line-height: 1.55 !important;
-  color: #c5dbcd !important;
-  cursor: pointer !important;
-  user-select: none !important;
-}
-.consent input,
-.consent input[type="checkbox"] {
-  appearance: none !important;
-  -webkit-appearance: none !important;
-  -moz-appearance: none !important;
-  width: 18px !important;
-  min-width: 18px !important;
-  max-width: 18px !important;
-  height: 18px !important;
-  min-height: 18px !important;
-  max-height: 18px !important;
-  border-radius: 4px !important;
-  border: 1.5px solid #3c6148 !important;
-  background: #092016 !important;
-  margin: 2px 0 0 0 !important;
-  padding: 0 !important;
-  display: inline-grid !important;
-  place-items: center !important;
-  flex-shrink: 0 !important;
-  cursor: pointer !important;
-  outline: none !important;
-  box-shadow: none !important;
-  box-sizing: border-box !important;
-  transition: all 0.15s ease !important;
-}
-.consent input:hover {
-  border-color: #a6ff6b !important;
-}
-.consent input:checked {
-  background: #a6ff6b !important;
-  border-color: #a6ff6b !important;
-}
-.consent input:checked::after {
-  content: "" !important;
-  display: block !important;
-  width: 9px !important;
-  height: 5px !important;
-  border: solid #0b1f16 !important;
-  border-width: 0 0 2px 2px !important;
-  transform: rotate(-45deg) translateY(-1px) !important;
-}
-.consent a {
-  color: #a6ff6b;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-.consent a:hover {
-  color: #c9ffaa;
-}
-
-.booking-consents-box,
-.register-consents-box,
-.carrier-modal-consents {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 12px 0 6px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: rgba(11, 33, 24, 0.45);
-  border: 1px solid rgba(134, 239, 172, 0.22);
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 11px;
+  line-height: 1.7;
+  color: #737f6c;
+  cursor: pointer;
+}
+.consent input {
+  margin-top: 2px;
+  width: 15px;
+  height: 15px;
 }
 .form-actions {
   display: flex;
@@ -1223,112 +1164,4 @@ td small {
 }
 .ticket-list .text-link {
   margin-top: 12px;
-}
-
-/* Ссылка «Забыли пароль?» в формах входа */
-.forgot-link{display:inline-flex;align-items:center;justify-self:start;margin-top:2px;color:#a6ff6b;font-size:12px;font-weight:700;text-decoration:underline;text-underline-offset:3px}
-.forgot-link:hover{color:#d7ffc2}
-
-/* Баннеры завершения поездки и вызова отзыва */
-.trip-completion-banner,
-.trip-completed-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  flex-wrap: wrap;
-  padding: 14px 18px;
-  margin: 12px 0 16px;
-  border-radius: 14px;
-  background: #0f2b1d;
-  border: 1px solid #28543b;
-}
-
-.trip-completion-banner {
-  border-style: dashed;
-  border-color: #a6ff6b55;
-  background: #0d281a;
-}
-
-.trip-completed-banner {
-  border-color: #a6ff6b66;
-  background: #113422;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
-}
-
-.trip-completion-info {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  flex: 1 1 300px;
-}
-
-.trip-completion-icon {
-  color: #a6ff6b;
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
-.trip-completion-info strong {
-  display: block;
-  font-size: 14px;
-  color: #f7faf8;
-  margin-bottom: 2px;
-}
-
-.trip-completion-info p {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.55;
-  color: #b7d5c2;
-}
-
-.trip-completion-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-shrink: 0;
-}
-
-.trip-review-inline-box {
-  margin: 14px 0 18px;
-  padding: 18px;
-  border-radius: 16px;
-  background: #0a1f15;
-  border: 1px solid #2c593f;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.trip-review-inline-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  border-bottom: 1px solid #1c3e2b;
-  padding-bottom: 10px;
-}
-
-.trip-review-inline-header h4 {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 800;
-  color: #eaffdc;
-}
-
-.trip-review-inline-close {
-  background: transparent;
-  border: none;
-  color: #8daea0;
-  font-size: 16px;
-  cursor: pointer;
-  padding: 4px 8px;
-  border-radius: 6px;
-}
-
-.trip-review-inline-close:hover {
-  color: #ffffff;
-  background: #173827;
 }

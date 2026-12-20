@@ -103,3 +103,13 @@ a.deal-file:hover{border-color:#a6ff6b;color:#a6ff6b}
 .home-attention .deal-pay-link{border:none}
 .home-attention .home-attention-close{display:inline-flex;color:#c9bf9a;padding:4px}
 .nav-attention{background:#ffd36a!important;color:#2a2108!important}
+/* Carrier availability calendar */
+.carrier-cal-wrap .calendar-grid button{position:relative}
+.carrier-cal-wrap .calendar-grid button.has-deal:not(.selected){box-shadow:inset 0 0 0 1.5px #7fd3ff}
+.cal-deal-dot{position:absolute;bottom:3px;left:50%;transform:translateX(-50%);width:5px;height:5px;border-radius:50%;background:#7fd3ff}
+.cal-legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:12px;font-size:11.5px;color:#a9c2ae}
+.cal-legend span{display:inline-flex;align-items:center;gap:6px}
+.cal-legend i{display:inline-block;width:12px;height:12px;border-radius:4px}
+.cal-legend-busy{background:#ff8a7a}.cal-legend-deal{box-shadow:inset 0 0 0 2px #7fd3ff}
+.cal-inline-link{display:block;margin-top:6px;color:#a6ff6b;font-size:12px;font-weight:700;text-decoration:underline;background:none;padding:0}
+.carrier-cal-wrap .calendar-grid button.selected{background:#ff8a7a!important;color:#2b0d08!important}

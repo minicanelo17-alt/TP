@@ -3,13 +3,8 @@ import { cookies } from "next/headers";
 
 const cookieName = "tp_owner_session";
 const lifetime = 12 * 60 * 60;
-// Значения из окружения (Amvera). Если секреты не заданы, работает демонстрационный
-// доступ: владелец всё равно может открыть кабинет и проверить площадку.
-// В продакшене обязательно задайте PLATFORM_ADMIN_LOGIN и PLATFORM_ADMIN_KEY.
-const PREVIEW_LOGIN = "owner";
-const PREVIEW_KEY = "tp-preview-owner-key-2026-very-secret";
-const secret = () => (process.env.PLATFORM_ADMIN_KEY || "").trim() || PREVIEW_KEY;
-const loginName = () => ((process.env.PLATFORM_ADMIN_LOGIN || "").trim() || PREVIEW_LOGIN).toLowerCase();
+const secret = () => process.env.PLATFORM_ADMIN_KEY || "";
+const loginName = () => (process.env.PLATFORM_ADMIN_LOGIN || "").trim().toLowerCase();
 const sign = (payload: string) => createHmac("sha256", secret()).update(`${loginName()}:${payload}`).digest("hex");
 
 export function ownerConfigured() {
