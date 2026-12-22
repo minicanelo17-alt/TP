@@ -17,6 +17,9 @@ import {
   UserRound,
   X,
   Star,
+  LockKeyhole,
+  FileCheck2,
+  ReceiptText,
 } from "lucide-react";
 import type { PublicUser } from "@/lib/auth";
 import {
@@ -556,28 +559,43 @@ export default function Marketplace({
             <button className="brand-button" onClick={() => navigate("search")} aria-label="TransPort — на главную">
               <Brand />
             </button>
-            <p>Платформа заказных перевозок по России. Без комиссии для заказчиков.</p>
+            <p>Платформа заказных перевозок по России</p>
           </div>
-          <nav className="tp-foot-cols" aria-label="Ссылки подвала">
-            <div className="tp-foot-col">
-              <h4>Сервис</h4>
-              <a href="/account">{authUser ? "Личный кабинет" : <><span className="tp-full">Войти или зарегистрироваться</span><span className="tp-short">Войти</span></>}</a>
-              <button type="button" onClick={() => setDialog("support")}>Помощь и поддержка</button>
-              {authChecked && authUser && (
-                <button type="button" onClick={() => navigate("security")}><span className="tp-full">Безопасность и данные</span><span className="tp-short">Безопасность</span></button>
-              )}
-              <a href="/account?role=carrier">Перевозчикам</a>
-            </div>
-            <div className="tp-foot-col">
-              <h4>Документы</h4>
-              <a href="/privacy"><span className="tp-full">Политика конфиденциальности</span><span className="tp-short">Конфиденциальность</span></a>
-              <a href="/consent"><span className="tp-full">Согласие на обработку данных</span><span className="tp-short">Обработка данных</span></a>
-              <a href="/offer">Оферта и цены</a>
-            </div>
+          <nav className="tp-foot-links" aria-label="Ссылки подвала">
+            <a href="/account">
+              <UserRound size={15} />
+              <span>{authUser ? "Кабинет" : "Войти"}</span>
+            </a>
+            {authChecked && authUser && (
+              <button type="button" onClick={() => navigate("security")}>
+                <ShieldCheck size={15} />
+                <span>Безопасность</span>
+              </button>
+            )}
+            <button type="button" onClick={() => setDialog("support")}>
+              <Headphones size={15} />
+              <span>Поддержка</span>
+            </button>
+            <a href="/account?role=carrier">
+              <BusFront size={15} />
+              <span>Перевозчикам</span>
+            </a>
+            <a href="/privacy" title="Политика конфиденциальности">
+              <LockKeyhole size={15} />
+              <span>Конфиденциальность</span>
+            </a>
+            <a href="/consent" title="Согласие на обработку персональных данных">
+              <FileCheck2 size={15} />
+              <span>Обработка данных</span>
+            </a>
+            <a href="/offer" title="Оферта и цены для перевозчиков">
+              <ReceiptText size={15} />
+              <span>Оферта и цены</span>
+            </a>
           </nav>
         </div>
         <div className="container tp-foot-base">
-          <span>© 2026 TransPort (TP)</span>
+          <span>© 2026 TransPort (TP) · Агрегатор заказных перевозок</span>
           <span>Сорочинский Никита Владимирович · ИНН 760216536627</span>
         </div>
       </footer>
