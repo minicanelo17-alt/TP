@@ -550,48 +550,35 @@ export default function Marketplace({
           />
         )}
       </main>
-      <footer className="site-footer">
-        <div className="container footer-inner">
-          <div>
-            <button className="brand-button" onClick={() => navigate("search")}>
+      <footer className="site-footer tp-footer">
+        <div className="container tp-foot-main">
+          <div className="tp-foot-brand">
+            <button className="brand-button" onClick={() => navigate("search")} aria-label="TransPort — на главную">
               <Brand />
             </button>
-            <p>Платформа заказных перевозок по России</p>
+            <p>Платформа заказных перевозок по России. Без комиссии для заказчиков.</p>
           </div>
-          <div className="footer-links">
-            <a href="/account">
-              <UserRound size={15} />
-              {authUser ? "Личный кабинет" : "Войти / Зарегистрироваться"}
-            </a>
-            {authChecked && authUser && (
-              <button onClick={() => navigate("security")}>
-                <ShieldCheck size={15} />
-                Безопасность и данные
-              </button>
-            )}
-            <a href="/privacy">
-              <ShieldCheck size={15} />
-              Политика конфиденциальности
-            </a>
-            <a href="/consent">
-              <ShieldCheck size={15} />
-              Согласие на обработку данных
-            </a>
-            <a href="/offer">
-              <ShieldCheck size={15} />
-              Оферта и цены для перевозчиков
-            </a>
-            <button onClick={() => setDialog("support")}>
-              <Headphones size={15} />
-              Помощь и поддержка
-            </button>
-          </div>
+          <nav className="tp-foot-cols" aria-label="Ссылки подвала">
+            <div className="tp-foot-col">
+              <h4>Сервис</h4>
+              <a href="/account">{authUser ? "Личный кабинет" : <><span className="tp-full">Войти или зарегистрироваться</span><span className="tp-short">Войти</span></>}</a>
+              <button type="button" onClick={() => setDialog("support")}>Помощь и поддержка</button>
+              {authChecked && authUser && (
+                <button type="button" onClick={() => navigate("security")}><span className="tp-full">Безопасность и данные</span><span className="tp-short">Безопасность</span></button>
+              )}
+              <a href="/account?role=carrier">Перевозчикам</a>
+            </div>
+            <div className="tp-foot-col">
+              <h4>Документы</h4>
+              <a href="/privacy"><span className="tp-full">Политика конфиденциальности</span><span className="tp-short">Конфиденциальность</span></a>
+              <a href="/consent"><span className="tp-full">Согласие на обработку данных</span><span className="tp-short">Обработка данных</span></a>
+              <a href="/offer">Оферта и цены</a>
+            </div>
+          </nav>
         </div>
-        <div className="container footer-base">
-          <span>© 2026 TransPort (TP) · Агрегатор заказных перевозок · Сорочинский Никита Владимирович, ИНН 760216536627</span>
-          <a href="/account?role=carrier">
-            Размещение перевозчиков · условия подписки
-          </a>
+        <div className="container tp-foot-base">
+          <span>© 2026 TransPort (TP)</span>
+          <span>Сорочинский Никита Владимирович · ИНН 760216536627</span>
         </div>
       </footer>
       {nav(true)}
