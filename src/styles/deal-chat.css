@@ -113,3 +113,23 @@ a.deal-file:hover{border-color:#a6ff6b;color:#a6ff6b}
 .cal-legend-busy{background:#ff8a7a}.cal-legend-deal{box-shadow:inset 0 0 0 2px #7fd3ff}
 .cal-inline-link{display:block;margin-top:6px;color:#a6ff6b;font-size:12px;font-weight:700;text-decoration:underline;background:none;padding:0}
 .carrier-cal-wrap .calendar-grid button.selected{background:#ff8a7a!important;color:#2b0d08!important}
+/* Footer: compact two-column layout */
+.tp-footer{border-top:1px solid #1f3a2b}
+.tp-footer .tp-foot-main{display:flex;justify-content:space-between;align-items:flex-start;gap:40px;padding-top:34px;padding-bottom:26px}
+.tp-foot-brand{max-width:320px}
+.tp-foot-brand p{margin:10px 0 0;font-size:13px;line-height:1.55;color:#8fab98}
+.tp-foot-cols{display:grid;grid-template-columns:repeat(2,minmax(180px,auto));gap:12px 56px}
+.tp-foot-col{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.tp-foot-col h4{margin:0 0 8px;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#a6ff6b}
+.tp-footer .tp-foot-col a,.tp-footer .tp-foot-col button{display:inline-flex;align-items:center;min-height:30px;padding:0;background:none;border:none;color:#d3e4d6;font-size:13.5px;font-weight:600;line-height:1.3;text-align:left;white-space:nowrap;text-decoration:none;cursor:pointer;transition:color .15s}
+.tp-footer .tp-foot-col a:hover,.tp-footer .tp-foot-col button:hover{color:#a6ff6b}
+.tp-footer .tp-foot-base{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap:wrap;padding-top:14px;padding-bottom:18px;border-top:1px solid #1a3125;font-size:12px;color:#7f9a88}
+@media(max-width:760px){
+  .tp-footer .tp-foot-main{flex-direction:column;gap:22px;padding-top:26px;padding-bottom:18px}
+  .tp-foot-brand{max-width:none}
+  .tp-foot-cols{width:100%;grid-template-columns:1fr 1fr;gap:6px 16px}
+  .tp-footer .tp-foot-col a,.tp-footer .tp-foot-col button{min-height:38px;font-size:14px;white-space:normal}
+  .tp-footer .tp-foot-base{flex-direction:column;gap:4px;font-size:11.5px}
+}
+.tp-footer .tp-short{display:none}
+@media(max-width:760px){.tp-footer .tp-full{display:none}.tp-footer .tp-short{display:inline}.tp-footer .tp-foot-col a,.tp-footer .tp-foot-col button{white-space:nowrap}}
