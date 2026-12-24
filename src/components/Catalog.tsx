@@ -20,6 +20,7 @@ import {
   Van,
   Wifi,
   X,
+  Crown,
 } from "lucide-react";
 import {
   AMENITIES,
@@ -34,6 +35,7 @@ import {
 } from "@/lib/types";
 import { EmptyState, Verified } from "./ui";
 import { trackCarrier } from "@/lib/carrier-tracking";
+import { PLANS, trustLabel } from "@/lib/plans";
 export function CarrierCard({
   c,
   saved,
@@ -48,8 +50,13 @@ export function CarrierCard({
   priority?: boolean;
 }) {
   return (
-    <article className="carrier-card">
+    <article className={`carrier-card${c.plan === "premium" ? " is-premium" : ""}`}>
       <div className="carrier-photo">
+        {c.plan && c.plan !== "base" && (
+          <span className={`plan-badge plan-${c.plan}`} title={c.plan === "premium" ? "Премиум-партнёр TransPort" : "Партнёр на тарифе «Бизнес»"}>
+            <Crown size={12} /> {c.plan === "premium" ? "Премиум-партнёр" : PLANS[c.plan].name}
+          </span>
+        )}
         <button
           className="photo-link"
           onClick={onOpen}
@@ -111,6 +118,14 @@ export function CarrierCard({
               : "Новый перевозчик"}
           </span>
         </div>
+        {c.trust && (
+          <div className={`trust-chip trust-${c.trust.level}`} title={`Индекс надёжности TransPort: ${c.trust.score} из 100`}>
+            <ShieldCheck size={13} />
+            <b>{c.trust.score}</b>
+            <span>надёжность · {trustLabel(c.trust.score).toLowerCase()}</span>
+            {c.trust.completedTrips > 0 && <em>{c.trust.completedTrips} {plural(c.trust.completedTrips, ["поездка", "поездки", "поездок"])}</em>}
+          </div>
+        )}
         <div className="vehicle-specs">
           {c.kind === "bus" && c.busClass && <span><BusFront size={14} />{BUS_CLASSES[c.busClass]}</span>}
           {c.corporateShuttle && <span><UsersRound size={14} />Корпоративная развозка</span>}
@@ -205,7 +220,7 @@ export default function Catalog({
   const [corporateOnly, setCorporateOnly] = useState(false);
   const [amenities, setAmenities] = useState<string[]>([]);
   const [minRating, setMinRating] = useState(0);
-  const [sort, setSort] = useState("rating");
+  const [sort, setSort] = useState("recommended");
   const [mode, setMode] = useState("grid");
   const [mobile, setMobile] = useState(false);
   const [verified, setVerified] = useState(false);
@@ -255,7 +270,13 @@ export default function Catalog({
         (!childrenOnly || Boolean(c.childrenAllowed)),
     )
     .sort((a, b) =>
-      sort === "low"
+      sort === "recommended"
+        ? Number(Boolean(a.demo)) - Number(Boolean(b.demo)) ||
+          PLANS[b.plan ?? "base"].rank - PLANS[a.plan ?? "base"].rank ||
+          (b.trust?.score ?? 0) - (a.trust?.score ?? 0) || b.rating - a.rating
+        : sort === "trust"
+          ? (b.trust?.score ?? -1) - (a.trust?.score ?? -1) || b.rating - a.rating
+          : sort === "low"
         ? a.price - b.price
         : sort === "high"
           ? b.price - a.price
@@ -522,6 +543,8 @@ export default function Catalog({
                 value={sort}
                 onChange={(e) => setSort(e.target.value)}
               >
+                <option value="recommended">Рекомендуемые</option>
+                <option value="trust">По надёжности</option>
                 <option value="rating">По рейтингу</option>
                 <option value="low">Сначала дешевле</option>
                 <option value="high">Сначала дороже</option>

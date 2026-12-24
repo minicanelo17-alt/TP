@@ -84,7 +84,7 @@ i.created{background:#7fd3ff}i.completed{background:#a6ff6b}i.cancelled{backgrou
 .os-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:start}
 .os-ghost,.os-primary{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:9px;border:1px solid #426147;background:#0c2419;color:#d9eadc;font-size:12px;font-weight:700;white-space:nowrap}
 .os-primary{background:#a6ff6b;color:#10251b;border-color:#a6ff6b;padding:10px 15px}
-.os-grant{display:grid;grid-template-columns:minmax(0,2fr) 130px minmax(0,1.5fr) auto;gap:10px;align-items:center;margin:16px 0 12px;padding:14px;border-radius:13px;border:1px solid #a6ff6b55;background:#a6ff6b0d}
+.os-grant{display:grid;grid-template-columns:minmax(0,2fr) 120px 130px minmax(0,1.4fr) auto;gap:10px;align-items:center;margin:16px 0 12px;padding:14px;border-radius:13px;border:1px solid #a6ff6b55;background:#a6ff6b0d}
 .os-grant-title{grid-column:1/-1;display:flex;align-items:center;gap:7px;font-size:13px;font-weight:800;color:#e6f3e8}
 .os-grant-title svg{color:#a6ff6b}
 .os-grant select,.os-grant input{width:100%;min-width:0;height:42px;border-radius:10px;border:1px solid #3a5740;background:#0a2017;color:#f2fbf3;padding:0 11px;font-size:12.5px}

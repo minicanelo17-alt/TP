@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { carrierPayments, carrierProfiles, users } from "@/db/schema";
 import { grantFreePeriod, revokeGrant } from "@/lib/carrier-billing";
 import { ownerLoggedIn } from "@/lib/owner-auth";
+import { isPlan } from "@/lib/plans";
 
 export const dynamic = "force-dynamic";
 const json = (body: object, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -38,7 +39,7 @@ export async function GET() {
           activeUntil: activeUntil?.toISOString() ?? null,
           waitingMonths,
           history: own.map((p) => ({
-            id: p.id, source: p.source, status: p.status, months: p.periodMonths, amountRub: p.amountKopecks / 100,
+            id: p.id, source: p.source, plan: p.plan, status: p.status, months: p.periodMonths, amountRub: p.amountKopecks / 100,
             note: p.grantNote, paidAt: p.paidAt?.toISOString() ?? null,
             startsAt: p.periodStartsAt?.toISOString() ?? null, endsAt: p.periodEndsAt?.toISOString() ?? null,
           })),
@@ -65,7 +66,7 @@ export async function POST(request: Request) {
       const note = typeof body.note === "string" ? body.note.trim().slice(0, 200) || null : null;
       if (!/^[0-9a-f-]{36}$/i.test(userId)) return json({ error: "Выберите перевозчика." }, 400);
       if (!Number.isInteger(months) || months < 1 || months > 24) return json({ error: "Срок — от 1 до 24 месяцев." }, 400);
-      const created = await grantFreePeriod(userId, months, note);
+      const created = await grantFreePeriod(userId, months, note, isPlan(body.plan) ? body.plan : "business");
       return json({ ok: true, startsAt: created.periodStartsAt?.toISOString() ?? null, endsAt: created.periodEndsAt?.toISOString() ?? null });
     }
     if (body.action === "revoke") {

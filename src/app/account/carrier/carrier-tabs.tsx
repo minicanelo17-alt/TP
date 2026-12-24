@@ -20,11 +20,13 @@ import {
   Send,
   Sparkles,
   UsersRound,
+  Crown,
 } from "lucide-react";
 import type { PublicUser } from "@/lib/auth";
 import { STATUS, dateText, money, normalizeCityKey } from "@/lib/types";
 import { Button, Field, Modal, Notice } from "@/components/ui";
 import { AttachmentList, FilePicker, PickedFiles } from "@/components/DealFiles";
+import { PLANS, PLAN_IDS } from "@/lib/plans";
 import type {
   CarrierOrderItem,
   OnboardingData,
@@ -183,6 +185,43 @@ export function AvailabilityCalendarModal({
   );
 }
 
+/** Three placement plans with prices and benefits; in upgrade mode only higher plans can be bought. */
+function PlanCards({ data, busy, onCall, upgrade = false }: {
+  data: OnboardingData;
+  busy: boolean;
+  onCall: (url: string, fields?: Record<string, unknown>, customMsg?: string) => Promise<void>;
+  upgrade?: boolean;
+}) {
+  const currentRank = data.plan ? PLANS[data.plan].rank : -1;
+  return (
+    <div className="plan-grid">
+      {PLAN_IDS.map((id) => {
+        const plan = PLANS[id];
+        const current = data.paid && data.plan === id;
+        const locked = upgrade && plan.rank <= currentRank;
+        return (
+          <div key={id} className={`plan-card plan-card-${id}${current ? " is-current" : ""}`}>
+            {id === "business" && <span className="plan-card-flag">Популярный</span>}
+            <div className="plan-card-name">{plan.name}</div>
+            <div className="plan-card-price"><b>{money(data.planPrices?.[id] ?? data.priceRub)}</b><span>/ мес</span></div>
+            <p className="plan-card-tagline">{plan.tagline}</p>
+            <ul>{plan.features.map((f) => <li key={f}><Check size={13} /> {f}</li>)}</ul>
+            {current ? (
+              <span className="plan-card-current"><CircleCheck size={14} /> Ваш тариф</span>
+            ) : locked ? null : (
+              <Button type="button" busy={busy} secondary={id === "base"} disabled={!data.configured}
+                title={data.configured ? undefined : "Онлайн-оплата временно недоступна"}
+                onClick={() => void onCall("/api/carrier/payment", { plan: id })}>
+                {upgrade ? "Перейти" : "Оплатить"} через ЮKassa <ArrowRight size={15} />
+              </Button>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function SubscriptionTab({
   user,
   data,
@@ -214,8 +253,8 @@ export function SubscriptionTab({
             <h2>
               {data.paid
                 ? data.accessType === "promo" || data.accessType === "grant"
-                  ? "Бесплатный период активирован"
-                  : "Подписка оплачена"
+                  ? `Бесплатный период активирован · тариф «${PLANS[data.plan ?? "business"].name}»`
+                  : `Тариф «${PLANS[data.plan ?? "base"].name}» активен`
                 : `Тариф партнёра — ${data.price}`}
             </h2>
           </div>
@@ -287,15 +326,9 @@ export function SubscriptionTab({
                   <RefreshCw size={16} /> Ожидаем подтверждения платежа от ЮKassa. Статус обновится автоматически.
                 </div>
               )}
+              <PlanCards data={data} busy={busy} onCall={onCall} />
               {data.configured ? (
-                <><Button
-                  type="button"
-                  busy={busy}
-                  onClick={() => void onCall("/api/carrier/payment")}
-                >
-                  Оплатить {money(data.priceRub)} через ЮKassa
-                  <ArrowRight size={15} />
-                </Button>
+                <>
                 <p style={{ margin: "8px 0 0", fontSize: 12, color: "#9fb9a6" }}>
                   Оплачивая, вы принимаете условия <a href="/offer" target="_blank" rel="noopener" style={{ color: "#a6ff6b", textDecoration: "underline" }}>оферты</a>. Срок размещения начнётся после проверки и публикации карточки.
                 </p></>
@@ -311,6 +344,19 @@ export function SubscriptionTab({
           </div>
         )}
       </div>
+
+      {data.paid && data.plan !== "premium" && (
+        <div className="carrier-panel">
+          <div className="carrier-panel-heading">
+            <span className="carrier-panel-icon"><Crown size={22} /></span>
+            <div>
+              <span className="auth-overline">ВАШ ТАРИФ · {PLANS[data.plan ?? "base"].name.toUpperCase()}</span>
+              <h2>Получайте больше заявок</h2>
+            </div>
+          </div>
+          <PlanCards data={data} busy={busy} onCall={onCall} upgrade />
+        </div>
+      )}
 
       <div className="carrier-panel">
         <div className="carrier-panel-heading">
@@ -367,6 +413,19 @@ export function TendersTab({
   const [loading, setLoading] = useState(true);
   const [onlyMyCities, setOnlyMyCities] = useState(false);
   const [openOfferId, setOpenOfferId] = useState<number | null>(null);
+  const [alerts, setAlerts] = useState(data.profile?.notifyTenders !== false);
+  const alertsIncluded = PLANS[data.plan ?? "base"].tenderAlerts;
+  async function toggleAlerts(enabled: boolean) {
+    setAlerts(enabled);
+    try {
+      const response = await fetch("/api/carrier/onboarding", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "notifyTenders", enabled }) });
+      if (!response.ok) throw new Error();
+      onNotify(enabled ? "Будем присылать новые заявки в ваших городах на почту." : "Письма о новых заявках отключены.");
+    } catch {
+      setAlerts(!enabled);
+      onNotify("Не удалось сохранить настройку.", true);
+    }
+  }
   const [price, setPrice] = useState("");
   const [vehicle, setVehicle] = useState("");
   const [comment, setComment] = useState("");
@@ -437,6 +496,16 @@ export function TendersTab({
 
   return (
     <div className="carrier-tab-stack">
+      <div className={`tender-alerts${alertsIncluded ? "" : " is-locked"}`}>
+        <label className="op-switch">
+          <input type="checkbox" checked={alerts && alertsIncluded} disabled={!alertsIncluded} onChange={(e) => void toggleAlerts(e.target.checked)} />
+          <i aria-hidden="true" />
+          <span>Присылать новые заявки в моих городах на почту</span>
+        </label>
+        <small>{alertsIncluded
+          ? "Письмо приходит сразу после публикации заявки — откликайтесь первыми."
+          : "Мгновенные письма о новых заявках доступны на тарифах «Бизнес» и «Премиум» — во вкладке «Подписка и счета»."}</small>
+      </div>
       <div className="carrier-tenders-bar">
         <div>
           <h3>Открытые заявки заказчиков</h3>

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowLeft, FileSignature } from "lucide-react";
 import { legalOperator } from "@/lib/legal";
 import { getPlatformSettings } from "@/lib/carrier-billing";
+import { PLANS, PLAN_IDS } from "@/lib/plans";
 
 export const metadata: Metadata = {
   title: "Оферта для перевозчиков — TransPort",
@@ -36,9 +37,21 @@ export default async function OfferPage() {
           <p className="mt-4 text-sm text-[#a7c0ae]">Редакция от {EDITION}. Сайт {op.site}.</p>
         </div>
 
+        <div className="mb-4 grid gap-3 sm:grid-cols-3">
+          {PLAN_IDS.map((id) => {
+            const kopecks = !settings ? null : id === "premium" ? settings.premiumPriceKopecks : id === "business" ? settings.businessPriceKopecks : settings.subscriptionPriceKopecks;
+            return (
+              <div key={id} className={`rounded-2xl border p-5 ${id === "premium" ? "border-[#f2b54488] bg-[#f2b54412]" : id === "business" ? "border-[#a6ff6b88] bg-[#a6ff6b10]" : "border-[#345743] bg-[#102a1e]"}`}>
+                <div className="text-xs font-bold uppercase tracking-[.12em] text-[#a6ff6b]">Тариф «{PLANS[id].name}»</div>
+                <p className="mt-1 text-2xl font-extrabold text-white">{kopecks !== null ? rub(kopecks) : "—"}<span className="text-sm font-semibold text-[#bdd5c3]"> / месяц</span></p>
+                <ul className="mt-2 space-y-1 text-xs leading-5 text-[#cbded0]">{PLANS[id].features.map((f) => <li key={f}>✓ {f}</li>)}</ul>
+              </div>
+            );
+          })}
+        </div>
         <div className="mb-7 grid gap-4 rounded-2xl border border-[#a6ff6b66] bg-[#a6ff6b10] p-6 sm:grid-cols-2">
-          <div><div className="text-xs font-bold uppercase tracking-[.12em] text-[#a6ff6b]">Стоимость услуги</div><p className="mt-1 text-3xl font-extrabold text-white">{price}<span className="text-base font-semibold text-[#bdd5c3]"> / месяц</span></p>
-            <p className="mt-1 text-xs text-[#a7c0ae]">за одну компанию перевозчика, НДС не облагается{settings?.promoEnabled ? ` · акция: первые ${settings.promoLimit} компаний — ${settings.promoMonths} мес. бесплатно` : ""}</p></div>
+          <div><div className="text-xs font-bold uppercase tracking-[.12em] text-[#a6ff6b]">Условия</div>
+            <p className="mt-1 text-sm leading-6 text-[#dcf2d4]">Цена за одну компанию перевозчика в месяц, НДС не облагается. Комиссия с перевозок не взимается.{settings?.promoEnabled ? ` Акция: первые ${settings.promoLimit} компаний получают ${settings.promoMonths} мес. на тарифе «Бизнес» бесплатно.` : ""}</p></div>
           <div className="text-sm leading-6 text-[#dcf2d4]"><div className="text-xs font-bold uppercase tracking-[.12em] text-[#a6ff6b]">Исполнитель</div>
             <p className="font-bold text-white">{op.title}</p><p>ИНН {op.inn}{op.ogrnip ? ` · ОГРНИП ${op.ogrnip}` : ""}</p>
             {op.email && <p>Email: <a className="text-[#a6ff6b] underline" href={`mailto:${op.email}`}>{op.email}</a></p>}
@@ -56,9 +69,9 @@ export default async function OfferPage() {
             <p>Исполнитель не является стороной договоров перевозки между Заказчиком и пассажирами (их заказчиками), не принимает оплату за перевозку и не отвечает за её исполнение. Оплата перевозки производится напрямую Заказчику, комиссия с перевозок не взимается.</p>
           </Section>
           <Section n={3} title="Стоимость и порядок оплаты">
-            <p>Стоимость услуги — {price} за один календарный месяц размещения одной компании. Актуальная цена указана на этой странице и в личном кабинете перед оплатой; изменение цены не затрагивает уже оплаченные периоды.</p>
+            <p>Стоимость услуги зависит от выбранного тарифа («Старт» — {price}, «Бизнес» и «Премиум» — по ценам, указанным выше) за один календарный месяц размещения одной компании. Тарифы различаются положением карточки в результатах поиска, отметкой в каталоге, глубиной аналитики и уведомлениями о новых заявках биржи. Актуальные цены указаны на этой странице и в личном кабинете перед оплатой; изменение цен не затрагивает уже оплаченные периоды. Переход на более высокий тариф оформляется новой оплатой и действует с момента подтверждения платежа.</p>
             <p>Оплата производится банковской картой, через СБП или другими способами, доступными на платёжной странице сервиса ЮKassa (ООО НКО «ЮMoney»). Данные карты вводятся на стороне ЮKassa и Исполнителю не передаются. Услуга считается оплаченной после подтверждения платежа ЮKassa.</p>
-            {settings?.promoEnabled && <p>Акция: первым {settings.promoLimit} компаниям (по уникальному ИНН) предоставляется {settings.promoMonths} мес. размещения бесплатно, один раз на один ИНН.</p>}
+            {settings?.promoEnabled && <p>Акция: первым {settings.promoLimit} компаниям (по уникальному ИНН) предоставляется {settings.promoMonths} мес. размещения на тарифе «Бизнес» бесплатно, один раз на один ИНН.</p>}
           </Section>
           <Section n={4} title="Срок оказания услуги">
             <p>После оплаты Заказчик заполняет анкету компании и отправляет её на проверку. Исполнитель проверяет сведения (ИНН, лицензию, фотографии транспорта) в разумный срок, как правило до 3 рабочих дней. Оплаченный период начинается с момента публикации карточки в каталоге и длится один календарный месяц.</p>

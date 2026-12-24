@@ -26,3 +26,8 @@
 .op-counter b{color:#a6ff6b;font-size:13px}
 .owner-pricing .op-save{justify-self:end;border-radius:10px;background:#a6ff6b;color:#10251b;padding:11px 22px;font-size:13px;font-weight:800}
 @media(max-width:900px){.op-fields{grid-template-columns:1fr}.op-bottom{grid-template-columns:1fr}.op-counter{border-left:none;padding-left:0}.owner-pricing .op-save{justify-self:stretch}}
+.op-group-title{font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#a6ff6b;margin-bottom:-6px}
+.op-fields-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.op-plan-business{border-color:#a6ff6b66}
+.op-plan-premium{border-color:#f2b54477;background:linear-gradient(180deg,#221f10,#0c2419)}
+@media(max-width:900px){.op-fields-2{grid-template-columns:1fr}}

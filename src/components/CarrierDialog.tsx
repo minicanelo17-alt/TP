@@ -3,6 +3,7 @@ import { OpgdInspectorBox } from "./ChildrenOpgdPanel";
 import RealReviews from "./RealReviews";
 import ConsentChecks from "./ConsentChecks";
 import { trackCarrier } from "@/lib/carrier-tracking";
+import { trustLabel } from "@/lib/plans";
 import { useEffect, useState } from "react";
 import {
   ArrowLeft,
@@ -29,6 +30,7 @@ import {
   Star,
   UsersRound,
   Wifi,
+  Crown,
 } from "lucide-react";
 import { CHILDREN_EQUIPMENT } from "@/lib/children-opgd";
 import {
@@ -260,6 +262,30 @@ export default function CarrierDialog({
               </a>
             )}
           </div>
+
+          {c.trust && (
+            <section className={`trust-passport trust-${c.trust.level}`} aria-label="Паспорт перевозчика">
+              <div className="trust-passport-score">
+                <strong>{c.trust.score}</strong>
+                <span>из 100</span>
+              </div>
+              <div className="trust-passport-body">
+                <div className="trust-passport-title">
+                  <ShieldCheck size={15} /> Паспорт перевозчика · надёжность {trustLabel(c.trust.score).toLowerCase()}
+                  {c.plan === "premium" && <span className="plan-badge plan-premium inline"><Crown size={11} /> Премиум-партнёр</span>}
+                  {c.plan === "business" && <span className="plan-badge plan-business inline"><Crown size={11} /> Бизнес</span>}
+                </div>
+                <ul>
+                  <li className={c.trust.verifiedDocs ? "ok" : ""}>{c.trust.verifiedDocs ? "Документы проверены TransPort" : "Документы на проверке"}</li>
+                  {c.trust.memberSince && <li>На TransPort с {["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"][new Date(c.trust.memberSince).getMonth()]} {new Date(c.trust.memberSince).getFullYear()} г.</li>}
+                  <li className={c.trust.completedTrips ? "ok" : ""}>Подтверждённых поездок: {c.trust.completedTrips}</li>
+                  {c.trust.responseMinutes !== null && <li>Отвечает обычно за {c.trust.responseMinutes < 60 ? `${c.trust.responseMinutes} мин` : `${Math.round(c.trust.responseMinutes / 60)} ч`}</li>}
+                  {c.trust.declineRate !== null && <li className={c.trust.declineRate <= 10 ? "ok" : "warn"}>Отказов от заявок: {c.trust.declineRate}%</li>}
+                  <li className={c.trust.openClaims ? "warn" : "ok"}>{c.trust.openClaims ? `Открытых жалоб: ${c.trust.openClaims}` : "Нет открытых жалоб"}</li>
+                </ul>
+              </div>
+            </section>
+          )}
 
           <div className="tabs">
             <button

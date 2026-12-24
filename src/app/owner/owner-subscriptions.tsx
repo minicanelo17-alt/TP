@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Gift, RefreshCw, Search, Undo2 } from "lucide-react";
 
-type History = { id: string; source: "paid" | "promo" | "grant"; status: string; months: number; amountRub: number; note: string | null; paidAt: string | null; startsAt: string | null; endsAt: string | null };
+const PLAN_NAME = { base: "Старт", business: "Бизнес", premium: "Премиум" } as const;
+type History = { id: string; source: "paid" | "promo" | "grant"; plan?: keyof typeof PLAN_NAME; status: string; months: number; amountRub: number; note: string | null; paidAt: string | null; startsAt: string | null; endsAt: string | null };
 type Carrier = { userId: string; companyName: string; contactName: string; email: string; inn: string; profileStatus: string; registeredAt: string; activeUntil: string | null; waitingMonths: number; history: History[] };
 
 const PROFILE: Record<string, string> = { none: "Анкета не заполнена", draft: "Черновик анкеты", pending_review: "На проверке", approved: "Опубликован", rejected: "Отклонён" };
@@ -21,6 +22,7 @@ export default function OwnerSubscriptions({ onChanged }: { onChanged?: () => vo
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState("");
   const [months, setMonths] = useState(3);
+  const [plan, setPlan] = useState<"base" | "business" | "premium">("business");
   const [note, setNote] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -49,7 +51,7 @@ export default function OwnerSubscriptions({ onChanged }: { onChanged?: () => vo
   const grant = (event: FormEvent) => {
     event.preventDefault();
     if (!selected) { setError("Выберите перевозчика."); return; }
-    void post({ action: "grant", userId: selected, months, note }, `Бесплатный период ${months} мес. выдан.`);
+    void post({ action: "grant", userId: selected, months, note, plan }, `Бесплатный период ${months} мес. на тарифе «${PLAN_NAME[plan]}» выдан.`);
     setNote("");
   };
 
@@ -74,6 +76,9 @@ export default function OwnerSubscriptions({ onChanged }: { onChanged?: () => vo
         </select>
         <select className="os-months" value={months} onChange={(e) => setMonths(Number(e.target.value))} aria-label="Срок">
           {[1, 2, 3, 6, 12, 24].map((m) => <option key={m} value={m}>{m === 12 ? "1 год" : m === 24 ? "2 года" : `${m} мес.`}</option>)}
+        </select>
+        <select className="os-months" value={plan} onChange={(e) => setPlan(e.target.value as typeof plan)} aria-label="Тариф">
+          <option value="base">Старт</option><option value="business">Бизнес</option><option value="premium">Премиум</option>
         </select>
         <input className="os-note" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder="Комментарий (например: партнёр, компенсация)" />
         <button type="submit" className="os-primary" disabled={busy}>Выдать бесплатно</button>
@@ -103,7 +108,7 @@ export default function OwnerSubscriptions({ onChanged }: { onChanged?: () => vo
                       {!c.history.length ? <span className="os-muted">Оплат и выданных периодов нет.</span> : (
                         <ul>{c.history.map((h) => (
                           <li key={h.id} className={h.status !== "succeeded" ? "off" : ""}>
-                            <b>{SOURCE[h.source]}</b> · {h.months} мес.{h.amountRub ? ` · ${h.amountRub.toLocaleString("ru-RU")} ₽` : " · бесплатно"}
+                            <b>{SOURCE[h.source]}</b>{h.plan ? ` · «${PLAN_NAME[h.plan]}»` : ""} · {h.months} мес.{h.amountRub ? ` · ${h.amountRub.toLocaleString("ru-RU")} ₽` : " · бесплатно"}
                             {" · "}{h.status === "succeeded" ? (h.startsAt ? `${d(h.startsAt)} — ${d(h.endsAt)}` : "начнётся после публикации") : h.status === "pending" ? "ожидает оплаты" : "отменено"}
                             {h.note && <em> · {h.note}</em>}
                             {h.source === "grant" && h.status === "succeeded" && (

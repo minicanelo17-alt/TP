@@ -15,6 +15,8 @@ import { ALL_CHILDREN_EQUIPMENT_KEYS } from "@/lib/children-opgd";
 import { AMENITIES, normalizeCityList } from "@/lib/types";
 import { hasConsent, hasPublicationConsent, recordConsent } from "@/lib/consent";
 import { todayMoscow } from "@/lib/order-chat";
+import { activePlans } from "@/lib/carrier-trust";
+import { getCatalog } from "@/lib/catalog-store";
 
 export const dynamic = "force-dynamic";
 const respond = (body: object, status = 200) =>
@@ -77,7 +79,12 @@ export async function GET() {
     db.select({ count: count() }).from(routeTenders).where(eq(routeTenders.status, "open")),
   ]);
   const priceRub = Math.round(settings.subscriptionPriceKopecks / 100);
+  const [planMap, catalog] = await Promise.all([activePlans([user.id]).catch(() => new Map()), getCatalog().catch(() => [])]);
+  const ownCard = catalog.find((c) => (c as unknown as { ownerUserId?: string }).ownerUserId === user.id);
   return respond({
+    plan: planMap.get(user.id) ?? (entitlement ? entitlement.plan : null),
+    planPrices: { base: priceRub, business: Math.round(settings.businessPriceKopecks / 100), premium: Math.round(settings.premiumPriceKopecks / 100) },
+    trust: ownCard?.trust ?? null,
     paid: Boolean(entitlement),
     accessType: entitlement?.source || null,
     accessMonths: entitlement?.periodMonths || null,
@@ -329,6 +336,11 @@ export async function POST(request: Request) {
       await db.delete(carrierVehicles).where(and(eq(carrierVehicles.id, id), eq(carrierVehicles.userId, user.id)));
       await syncIfApproved(user.id, user.email);
       return respond({ ok: true });
+    }
+
+    if (fields.action === "notifyTenders") {
+      await db.update(carrierProfiles).set({ notifyTenders: fields.enabled === true, updatedAt: new Date() }).where(eq(carrierProfiles.userId, user.id));
+      return respond({ ok: true, enabled: fields.enabled === true });
     }
 
     if (fields.action === "unavailableDates") {

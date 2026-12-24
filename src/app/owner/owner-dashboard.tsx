@@ -11,7 +11,7 @@ import OwnerSubscriptions from "./owner-subscriptions";
 
 type Entry = { id: number; name: string; model: string; image: string; hidden: boolean; demo: boolean };
 type OwnerReview = { id: string; author: string; carrierName: string; comment: string; cleanliness: number; driving: number; politeness: number; punctuality: number; createdAt: string };
-type Pricing = { priceRub: number; promotion: { enabled: boolean; limit: number; claimed: number; remaining: number; months: number } };
+type Pricing = { priceRub: number; businessRub: number; premiumRub: number; promotion: { enabled: boolean; limit: number; claimed: number; remaining: number; months: number } };
 
 export default function OwnerDashboard() {
   const [loggedIn, setLoggedIn] = useState(false);
@@ -26,6 +26,8 @@ export default function OwnerDashboard() {
   const [priceDraft, setPriceDraft] = useState(4990);
   const [promoDraft, setPromoDraft] = useState(true);
   const [promoMonthsDraft, setPromoMonthsDraft] = useState(3);
+  const [businessDraft, setBusinessDraft] = useState(14990);
+  const [premiumDraft, setPremiumDraft] = useState(29990);
   const [promoLimitDraft, setPromoLimitDraft] = useState(10);
   const [notice, setNotice] = useState("");
   const [toolsVersion, setToolsVersion] = useState(0);
@@ -50,6 +52,8 @@ export default function OwnerDashboard() {
       setPriceDraft(data.priceRub);
       setPromoDraft(data.promotion.enabled);
       setPromoMonthsDraft(data.promotion.months);
+      setBusinessDraft(data.businessRub);
+      setPremiumDraft(data.premiumRub);
       setPromoLimitDraft(data.promotion.limit);
       setAnalytics(await analyticsResponse.json() as OwnerAnalytics);
     }
@@ -93,7 +97,7 @@ export default function OwnerDashboard() {
     event.preventDefault(); setBusy(true); setError(""); setNotice("");
     try {
       const response = await fetch("/api/owner/pricing", { method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ priceRub: priceDraft, promoEnabled: promoDraft, promoMonths: promoMonthsDraft, promoLimit: promoLimitDraft }) });
+        body: JSON.stringify({ priceRub: priceDraft, promoEnabled: promoDraft, promoMonths: promoMonthsDraft, promoLimit: promoLimitDraft, businessRub: businessDraft, premiumRub: premiumDraft }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Не удалось сохранить тариф.");
       await load(); setNotice("Цена подписки и настройки акции сохранены.");
@@ -136,11 +140,17 @@ export default function OwnerDashboard() {
         {analytics && <RealAnalytics data={analytics} refresh={() => { void load().catch(() => setError("Не удалось обновить аналитику.")); }} />}
         <OwnerDeals />
         {pricing && <div id="owner-pricing" className="owner-card owner-pricing"><h2>Подписка и акция для первых компаний</h2><p>Цена применяется только к новым платежам. Уже созданные счета сохраняют прежнюю сумму.</p><form onSubmit={savePricing} className="op-form">
+          <div className="op-group-title">Тарифы перевозчиков, ₽ в месяц</div>
           <div className="op-fields">
-            <label className="op-field"><span>Цена подписки</span>
-              <div className="op-input"><input type="number" min="100" max="1000000" step="1" value={priceDraft} onChange={(e) => setPriceDraft(Number(e.target.value))} required /><em>₽ / мес</em></div>
-              <small>Для новых платежей перевозчиков</small></label>
-            <label className="op-field"><span>Бесплатный период по акции</span>
+            {([["Старт", priceDraft, setPriceDraft, "Карточка, заявки, аналитика 7 дней"], ["Бизнес", businessDraft, setBusinessDraft, "Письма о заявках биржи, выше в поиске"], ["Премиум", premiumDraft, setPremiumDraft, "Первые позиции и золотой бейдж"]] as const).map(([name, value, set, hint]) => (
+              <label key={name} className={`op-field op-plan-${name === "Премиум" ? "premium" : name === "Бизнес" ? "business" : "base"}`}><span>Тариф «{name}»</span>
+                <div className="op-input"><input type="number" min="100" max="1000000" step="1" value={value} onChange={(e) => set(Number(e.target.value))} required /><em>₽ / мес</em></div>
+                <small>{hint}</small></label>
+            ))}
+          </div>
+          <div className="op-group-title">Акция для новых компаний</div>
+          <div className="op-fields op-fields-2">
+            <label className="op-field"><span>Бесплатный период (тариф «Бизнес»)</span>
               <div className="op-input"><input type="number" min="1" max="24" step="1" value={promoMonthsDraft} onChange={(e) => setPromoMonthsDraft(Number(e.target.value))} required /><em>мес.</em></div>
               <div className="op-chips" role="group" aria-label="Быстрый выбор срока">{[1, 3, 6, 12].map((m) => <button type="button" key={m} className={promoMonthsDraft === m ? "active" : ""} onClick={() => setPromoMonthsDraft(m)}>{m} мес</button>)}</div></label>
             <label className="op-field"><span>Мест по акции</span>

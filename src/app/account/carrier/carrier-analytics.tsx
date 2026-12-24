@@ -7,7 +7,7 @@ import {
 
 type Totals = { impressions: number; views: number; visitors: number; phone: number; whatsapp: number; website: number; bookingStarts: number; favorites: number; orders: number; completed: number };
 type Report = {
-  published: boolean; days: number;
+  published: boolean; days: number; plan?: "base" | "business" | "premium"; maxDays?: number;
   carrier?: { id: number; name: string };
   current?: Totals; previous?: Totals;
   series?: { day: string; impressions: number; views: number; contacts: number; orders: number }[];
@@ -81,9 +81,21 @@ export default function CarrierAnalyticsTab({ onOpenCalendar }: { onOpenCalendar
           <p>Уникальные посетители считаются один раз в сутки. Ваши собственные просмотры не учитываются.</p>
         </div>
         <div className="ca-period" role="group" aria-label="Период">
-          {[7, 30, 90].map((d) => <button key={d} type="button" className={days === d ? "active" : ""} onClick={() => { setDays(d); setReport(null); }}>{d} дней</button>)}
+          {[7, 30, 90].map((d) => {
+            const locked = (report.maxDays ?? 90) < d;
+            return <button key={d} type="button" className={`${report.days === d ? "active" : ""}${locked ? " locked" : ""}`} disabled={locked}
+              title={locked ? "Доступно на тарифах «Бизнес» и «Премиум»" : undefined}
+              onClick={() => { setDays(d); setReport(null); }}>{locked ? "🔒 " : ""}{d} дней</button>;
+          })}
         </div>
       </div>
+
+      {(report.maxDays ?? 90) < 30 && (
+        <div className="ca-upsell">
+          <b>На тарифе «Старт» доступна статистика за 7 дней.</b>
+          <span>Перейдите на «Бизнес», чтобы видеть 30 и 90 дней и получать письма о новых заявках на бирже в ваших городах.</span>
+        </div>
+      )}
 
       <div className="ca-kpis">
         <div><Search size={16} /><span>Показы в поиске</span><strong>{fmt(c.impressions)}</strong><Delta now={c.impressions} before={p.impressions} /></div>

@@ -50,6 +50,8 @@ export const platformSettings = pgTable("platform_settings", {
   promoLimit: integer("promo_limit").notNull().default(10),
   promoMonths: integer("promo_months").notNull().default(3),
   promoEnabled: boolean("promo_enabled").notNull().default(true),
+  businessPriceKopecks: integer("business_price_kopecks").notNull().default(1499000),
+  premiumPriceKopecks: integer("premium_price_kopecks").notNull().default(2999000),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -62,6 +64,8 @@ export const carrierPayments = pgTable("carrier_payments", {
   /** paid — ЮKassa; promo — free offer claimed by the carrier; grant — free period given by the owner. */
   source: text("source", { enum: ["paid", "promo", "grant"] }).notNull().default("paid"),
   grantNote: text("grant_note"),
+  /** Placement plan bought or granted: base («Старт»), business («Бизнес»), premium («Премиум»). */
+  plan: text("plan", { enum: ["base", "business", "premium"] }).notNull().default("base"),
   promoInn: text("promo_inn").unique(),
   periodMonths: integer("period_months").notNull().default(1),
   amountKopecks: integer("amount_kopecks").notNull(),
@@ -92,6 +96,8 @@ export const carrierProfiles = pgTable("carrier_profiles", {
   gaiNotificationSupport: boolean("gai_notification_support").notNull().default(false),
   childrenEquipment: jsonb("children_equipment").$type<string[]>().notNull().default([]),
   unavailableDates: jsonb("unavailable_dates").$type<string[]>().notNull().default([]),
+  /** Email the carrier about new open tenders in its cities (Business and Premium plans). */
+  notifyTenders: boolean("notify_tenders").notNull().default(true),
   corporateShuttle: boolean("corporate_shuttle").notNull().default(false),
   status: text("status", { enum: ["draft", "pending_review", "approved", "rejected"] }).notNull().default("draft"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

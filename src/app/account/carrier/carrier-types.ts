@@ -30,6 +30,7 @@ export type CarrierProfileItem = {
   gaiNotificationSupport: boolean;
   childrenEquipment: string[];
   unavailableDates: string[];
+  notifyTenders?: boolean;
   corporateShuttle: boolean;
   status: "draft" | "pending_review" | "approved" | "rejected";
 };
@@ -49,6 +50,9 @@ export type CarrierPaymentItem = {
 export type OnboardingData = {
   paid: boolean;
   accessType: "paid" | "promo" | "grant" | null;
+  plan: import("@/lib/plans").PlanId | null;
+  planPrices: Record<import("@/lib/plans").PlanId, number>;
+  trust: import("@/lib/plans").CarrierTrust | null;
   accessMonths: number | null;
   promo: {
     enabled: boolean;

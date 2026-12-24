@@ -3,6 +3,8 @@ import { db } from "@/db";
 import { carrierEvents, carrierOrders, carrierReviews, routeSearches } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { todayMoscow } from "@/lib/order-chat";
+import { activePlans } from "@/lib/carrier-trust";
+import { PLANS } from "@/lib/plans";
 import { getShared } from "@/lib/platform-store";
 import { normalizeCityKey } from "@/lib/types";
 
@@ -22,11 +24,14 @@ export async function GET(request: Request) {
   const user = await getCurrentUser();
   if (!user || user.role !== "carrier") return json({ error: "Войдите как перевозчик." }, 403);
   const requested = Number(new URL(request.url).searchParams.get("days"));
-  const days = [7, 30, 90].includes(requested) ? requested : 30;
+  const plan = (await activePlans([user.id]).catch(() => new Map())).get(user.id) ?? "base";
+  const maxDays = PLANS[plan as keyof typeof PLANS].analyticsDays;
+  const wanted = [7, 30, 90].includes(requested) ? requested : 30;
+  const days = Math.min(wanted, maxDays);
   try {
     const shared = await getShared();
     const card = shared.carriers.find((c) => c.ownerUserId === user.id);
-    if (!card) return json({ published: false, days });
+    if (!card) return json({ published: false, days, plan, maxDays });
 
     const today = todayMoscow();
     const from = shiftDay(today, -(days - 1));
@@ -83,6 +88,8 @@ export async function GET(request: Request) {
     return json({
       published: true,
       days,
+      plan,
+      maxDays,
       carrier: { id: card.id, name: card.name },
       current, previous,
       series: [...series.values()],
