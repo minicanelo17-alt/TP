@@ -40,6 +40,10 @@ export type Carrier = {
   about: string;
   demo: boolean;
   unavailableDates?: string[];
+  /** Current placement plan of a published carrier. */
+  plan?: import("@/lib/plans").PlanId;
+  /** Reliability passport (published carriers only). */
+  trust?: import("@/lib/plans").CarrierTrust;
 };
 
 export type CarrierSubscription = {

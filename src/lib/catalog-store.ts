@@ -1,6 +1,8 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { carrierReviews, catalogEntries } from "@/db/schema";
+import { activePlans, carrierTrust } from "@/lib/carrier-trust";
+import { PLANS } from "@/lib/plans";
 import { getShared } from "@/lib/platform-store";
 import { normalizeCityKey, type Carrier, type Trip } from "@/lib/types";
 
@@ -17,7 +19,19 @@ export async function getCatalog(trip?: Trip): Promise<Carrier[]> {
       driving: carrierReviews.driving, politeness: carrierReviews.politeness,
       punctuality: carrierReviews.punctuality }).from(carrierReviews),
   ]);
+  const owned = entries.flatMap(({ data }) => {
+    const owner = (data as { ownerUserId?: unknown }).ownerUserId;
+    if (typeof owner !== "string" || data.demo) return [];
+    const rows = reviews.filter((r) => r.carrierId === data.id);
+    const rating = rows.length ? Math.round(rows.reduce((sum, r) => sum + (r.cleanliness + r.driving + r.politeness + r.punctuality) / 4, 0) / rows.length * 10) : 0;
+    return [{ ownerUserId: owner, rating, reviews: rows.length }];
+  });
+  const [trustMap, planMap] = await Promise.all([
+    carrierTrust(owned).catch(() => new Map()),
+    activePlans(owned.map((o) => o.ownerUserId)).catch(() => new Map()),
+  ]);
   return entries.map(({ data }) => {
+    const owner = typeof (data as { ownerUserId?: unknown }).ownerUserId === "string" ? (data as unknown as { ownerUserId: string }).ownerUserId : null;
     const rows = reviews.filter((r) => r.carrierId === data.id);
     const rating = rows.length ? Math.round(rows.reduce((sum, r) => sum + (r.cleanliness + r.driving + r.politeness + r.punctuality) / 4, 0) / rows.length * 10) : 0;
     return {
@@ -28,6 +42,7 @@ export async function getCatalog(trip?: Trip): Promise<Carrier[]> {
       verified: data.demo ? false : data.verified,
       rating,
       reviews: rows.length,
+      ...(owner && !data.demo ? { trust: trustMap.get(owner), plan: planMap.get(owner) ?? "base" } : {}),
     };
   }).filter((carrier) => {
     if (!trip) return true;
@@ -44,5 +59,13 @@ export async function getCatalog(trip?: Trip): Promise<Carrier[]> {
     return carrier.seats >= trip.passengers && (!trip.withChildren || carrier.childrenAllowed) &&
       matchesCities &&
       !carrier.unavailableDates?.includes(trip.date);
-  }).sort((a, b) => Number(Boolean(a.demo)) - Number(Boolean(b.demo)) || b.rating - a.rating || b.reviews - a.reviews || a.id - b.id);
+  }).sort(recommendedOrder);
+}
+
+/** Recommended order: real carriers first, then plan (Premium → Business → Start), reliability, rating. */
+export function recommendedOrder(a: Carrier, b: Carrier) {
+  return Number(Boolean(a.demo)) - Number(Boolean(b.demo)) ||
+    PLANS[b.plan ?? "base"].rank - PLANS[a.plan ?? "base"].rank ||
+    (b.trust?.score ?? 0) - (a.trust?.score ?? 0) ||
+    b.rating - a.rating || b.reviews - a.reviews || a.id - b.id;
 }

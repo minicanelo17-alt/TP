@@ -1,6 +1,7 @@
 import { and, count, desc, eq, gt, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { carrierPayments, carrierProfiles, platformSettings, users } from "@/db/schema";
+import { PLANS, type PlanId } from "@/lib/plans";
 
 /**
  * Receipt (54-FZ) mode:
@@ -20,6 +21,11 @@ export async function getPlatformSettings() {
   await db.insert(platformSettings).values({ id: 1 }).onConflictDoNothing();
   const [settings] = await db.select().from(platformSettings).where(eq(platformSettings.id, 1)).limit(1);
   return settings;
+}
+
+/** Monthly price of a plan in kopecks. */
+export function planPriceKopecks(settings: typeof platformSettings.$inferSelect, plan: PlanId) {
+  return plan === "premium" ? settings.premiumPriceKopecks : plan === "business" ? settings.businessPriceKopecks : settings.subscriptionPriceKopecks;
 }
 
 export async function getPromoAvailability() {
@@ -53,7 +59,8 @@ export async function claimIntroductoryOffer(userId: string, requestedInn: strin
     if (openInvoice) throw new Error("У этой компании уже создан платёж. Дождитесь его отмены перед участием в акции.");
     const [usedInn] = await tx.select({ id: carrierPayments.id }).from(carrierPayments).where(eq(carrierPayments.promoInn, inn)).limit(1);
     if (usedInn) throw new Error("На этот ИНН бесплатный период уже оформлен.");
-    await tx.insert(carrierPayments).values({ userId, source: "promo", promoInn: inn, status: "succeeded",
+    // The introductory period is given on the Business plan so new carriers try the paid features.
+    await tx.insert(carrierPayments).values({ userId, source: "promo", promoInn: inn, status: "succeeded", plan: "business",
       periodMonths: settings.promoMonths, amountKopecks: 0, paidAt: new Date() });
     if (!owner.inn) await tx.update(users).set({ inn }).where(eq(users.id, userId));
     return { months: settings.promoMonths, remaining: settings.promoLimit - taken.count - 1 };
@@ -85,20 +92,21 @@ async function providerRequest(path: string, init?: RequestInit): Promise<Provid
   return response.json() as Promise<ProviderPayment>;
 }
 
-export async function createProviderPayment(localId: string, email: string, amountKopecks: number) {
+export async function createProviderPayment(localId: string, email: string, amountKopecks: number, plan: PlanId = "base") {
   const amount = (amountKopecks / 100).toFixed(2);
+  const title = `Размещение перевозчика TransPort, тариф «${PLANS[plan].name}» — 1 месяц`;
   return providerRequest("", {
     method: "POST",
     headers: { "Idempotence-Key": localId },
     body: JSON.stringify({
       amount: { value: amount, currency: "RUB" }, capture: true,
       confirmation: { type: "redirect", return_url: `${process.env.APP_URL}/account/carrier?payment=return` },
-      description: "Размещение перевозчика TransPort — 1 месяц",
+      description: title,
       metadata: { carrierPaymentId: localId },
       ...(receiptMode() === "yookassa" ? { receipt: {
         customer: { email },
         ...(taxSystem() >= 1 && taxSystem() <= 6 ? { tax_system_code: taxSystem() } : {}),
-        items: [{ description: "Размещение перевозчика TransPort — 1 месяц",
+        items: [{ description: title,
           quantity: "1.00", amount: { value: amount, currency: "RUB" },
           vat_code: vatCode(), payment_mode: "full_payment", payment_subject: "service" }],
       } } : {}),
@@ -182,7 +190,7 @@ export async function startFirstPeriodAfterApproval(userId: string) {
 }
 
 /** Owner gives a carrier a free placement period; it is queued after any active period. */
-export async function grantFreePeriod(userId: string, months: number, note: string | null) {
+export async function grantFreePeriod(userId: string, months: number, note: string | null, plan: PlanId = "business") {
   return db.transaction(async (tx) => {
     await tx.execute(sql`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`);
     const [owner] = await tx.select({ role: users.role }).from(users).where(eq(users.id, userId)).limit(1);
@@ -197,7 +205,7 @@ export async function grantFreePeriod(userId: string, months: number, note: stri
       for (const row of rows) if (row.periodEndsAt && row.periodEndsAt > startsAt) startsAt = row.periodEndsAt;
     }
     const [created] = await tx.insert(carrierPayments).values({
-      userId, source: "grant", status: "succeeded", periodMonths: months, amountKopecks: 0, paidAt: now,
+      userId, source: "grant", status: "succeeded", plan, periodMonths: months, amountKopecks: 0, paidAt: now,
       periodStartsAt: startsAt, periodEndsAt: startsAt ? subscriptionEnd(startsAt, months) : null, grantNote: note,
     }).returning();
     return created;
