@@ -1,5 +1,7 @@
 "use client";
 
+import FleetMonitor from "@/components/FleetMonitor";
+
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   CalendarDays, CircleAlert, CircleCheck, Clock3, Copy, CreditCard, Flag, MessageSquareText, PartyPopper, Search, Send, Star, UsersRound, X,
@@ -116,7 +118,7 @@ export default function CustomerDeals({ autoOpenId, onFindCarrier }: { autoOpenI
         <div className="customer-deals-empty"><MessageSquareText size={28} /><h3>Войдите, чтобы видеть свои заявки</h3>
           <a className="deal-pay-link" href="/account?mode=login&next=%2F%3Fview%3Dorders">Войти как заказчик</a></div>
       ) : !deals.length ? (
-        <div className="customer-deals-empty"><MessageSquareText size={28} /><h3>Заявок пока нет</h3>
+        <div className="customer-deals-empty"><MessageSquareText size={28} /><h3>Заявок пока нет</h3><p>ГЛОНАСС · После подтверждения заказа здесь можно будет отслеживать автобус, если перевозчик включит показ рейса.</p>
           <p>Выберите перевозчика в каталоге и нажмите «Написать / Заказать» — заявка и чат появятся здесь.</p>
           <button type="button" className="deal-pay-link" onClick={onFindCarrier}><Search size={14} /> Найти перевозчика</button></div>
       ) : (
@@ -127,6 +129,7 @@ export default function CustomerDeals({ autoOpenId, onFindCarrier }: { autoOpenI
                 onClick={() => { setActiveId(d.id); setPayMode(false); setIssueMode(false); setFiles([]); setError(""); setNotice(""); }}>
                 <div><strong>№ {deal(d.id)}</strong><span className={`deal-status ${listBadge(d).cls}`}>{listBadge(d).text}</span></div>
                 <b>{d.origin} → {d.destination}</b>
+                {d.carrierUserId && (d.status === "approved" || d.status === "paid") && <small>ГЛОНАСС · Где мой автобус?</small>}
                 <small>{d.carrierName} · {d.tripDate}{d.amount ? ` · ${money(d.amount)}` : ""}</small>
               </button>
             ))}
@@ -151,6 +154,8 @@ export default function CustomerDeals({ autoOpenId, onFindCarrier }: { autoOpenI
                   </button>
                 )}
               </div>
+
+              {active.carrierUserId && (active.status === "approved" || active.status === "paid" || active.status === "completed") && <FleetMonitor key={active.id} role="customer" order={active.id} />}
 
               {!active.carrierUserId && (
                 <div className="deal-paid-alert"><CircleAlert size={16} /><span>Этот перевозчик пока не подключил онлайн-кабинет TransPort, поэтому ответ в чате может не прийти. Свяжитесь с ним по телефону из карточки.</span></div>
