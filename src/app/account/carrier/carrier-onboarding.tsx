@@ -1,5 +1,7 @@
 "use client";
 
+import FleetMonitor from "@/components/FleetMonitor";
+
 import { useCallback, useEffect, useState } from "react";
 import {
   ArrowRight,
@@ -54,7 +56,13 @@ export default function CarrierOnboarding() {
   const [error, setError] = useState("");
 
   const [showConditions, setShowConditions] = useState(false);
-  const [tab, setTab] = useState<"fleet" | "subscription" | "tenders" | "orders" | "analytics">("fleet");
+  const [tab, setTab] = useState<"fleet" | "subscription" | "tenders" | "orders" | "analytics" | "monitor">("fleet");
+  useEffect(() => {
+    const openMonitor = () => { if (window.location.hash === "#fleet-monitoring") setTab("monitor"); };
+    const initial = window.setTimeout(openMonitor, 0);
+    window.addEventListener("hashchange", openMonitor);
+    return () => { clearTimeout(initial); window.removeEventListener("hashchange", openMonitor); };
+  }, []);
   const [companyModalOpen, setCompanyModalOpen] = useState(false);
   const [vehicleModal, setVehicleModal] = useState<"create" | CarrierVehicleItem | null>(null);
   const [calendarModalOpen, setCalendarModalOpen] = useState(false);
@@ -277,6 +285,7 @@ export default function CarrierOnboarding() {
         ) : data && showingLanding ? (
           /* ================= ЭКРАН УСЛОВИЙ РАЗМЕЩЕНИЯ (СКРИНШОТ 4) ================= */
           <>
+            {!hasProfile && <details open={tab === "monitor"} className="carrier-panel"><summary style={{cursor:"pointer",fontWeight:700}}>ГЛОНАСС · Подключение автопарка</summary><FleetMonitor role="carrier" /></details>}
             <section className="partner-hero">
               <div>
                 <div className="eyebrow hero-eyebrow">
@@ -505,7 +514,7 @@ export default function CarrierOnboarding() {
               )}
             </div>
 
-            {/* 4 вкладки кабинета (Скриншот 5) */}
+            {/* Разделы перевозчика */}
             <div className="tabs partner-tabs">
               <button
                 type="button"
@@ -515,6 +524,7 @@ export default function CarrierOnboarding() {
                 <BusFront size={16} />
                 Мой автопарк и профиль <small>{data.vehicles.length}</small>
               </button>
+              <button type="button" className={tab === "monitor" ? "fm-tab active" : "fm-tab"} onClick={() => setTab("monitor")}><MapPin size={16} /> ГЛОНАСС и рейсы</button>
               <button
                 type="button"
                 className={tab === "subscription" ? "active" : ""}
@@ -549,7 +559,7 @@ export default function CarrierOnboarding() {
               </button>
             </div>
 
-            {tab === "subscription" ? (
+            {tab === "monitor" ? <FleetMonitor role="carrier" /> : tab === "subscription" ? (
               <SubscriptionTab user={user} data={data} busy={busy} onCall={call} />
             ) : tab === "tenders" ? (
               <TendersTab data={data} onCountChange={setTendersCount} onNotify={notify} />
