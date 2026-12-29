@@ -78,6 +78,13 @@
       "when": 1798040886422,
       "tag": "0010_plans_trust",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798372800000,
+      "tag": "0011_fleet_monitoring",
+      "breakpoints": true
     }
   ]
 }
