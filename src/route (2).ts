@@ -1,0 +1,274 @@
+import { createHash, randomBytes } from "node:crypto";
+import { pool } from "@/db";
+import { expire } from "@/lib/fleet-expiry";
+import { getCurrentUser } from "@/lib/auth";
+import { ownerLoggedIn } from "@/lib/owner-auth";
+export const dynamic = "force-dynamic";
+const json = (data: object, status = 200) =>
+  Response.json(data, {
+    status,
+    headers: { "Cache-Control": "private, no-store" },
+  });
+const error = (error: string, status = 400) => json({ error }, status);
+const denied = () => error("Доступ закрыт", 403);
+async function access(req: Request) {
+  const role = new URL(req.url).searchParams.get("role");
+  if (role === "owner")
+    return (await ownerLoggedIn()) ? { role, id: null } : null;
+  const u = await getCurrentUser();
+  return u && role === u.role ? { role, id: u.id } : null;
+}
+
+const active = `o.status IN ('approved','paid') AND o.carrier_completed_at IS NULL AND o.customer_issue_at IS NULL`;
+export async function GET(req: Request) {
+  const a = await access(req);
+  if (!a) return denied();
+  const owner = a.role === "owner",
+    carrier = a.role === "carrier";
+  await pool.query(expire);
+  const response: Record<string, unknown> = { now: Date.now() };
+  if (carrier || owner) {
+    response.sources = (
+      await pool.query(
+        `SELECT s.carrier,s.blocked,s.token_hash IS NOT NULL AS connected,
+ coalesce(p.company_name,u.name) AS company,count(d.vehicle)::int AS devices,
+ count(d.vehicle) FILTER(WHERE d.last_fix>now()-interval '90 seconds')::int AS online,max(d.last_fix) AS last
+ FROM fleet_sources s JOIN users u ON u.id=s.carrier LEFT JOIN carrier_profiles p ON p.user_id=s.carrier
+ LEFT JOIN fleet_devices d ON d.carrier=s.carrier WHERE ($1::uuid IS NULL OR s.carrier=$1)
+ GROUP BY s.carrier,p.company_name,u.name ORDER BY company`,
+        [a.id],
+      )
+    ).rows;
+  }
+  if (carrier) {
+    response.vehicles = (
+      await pool.query(
+        `SELECT v.id,v.model,v.seats,d.external_id,d.last_fix FROM carrier_vehicles v
+ LEFT JOIN fleet_devices d ON d.vehicle=v.id AND d.carrier=v.user_id WHERE v.user_id=$1 ORDER BY v.created_at`,
+        [a.id],
+      )
+    ).rows;
+    response.orders = (
+      await pool.query(
+        `SELECT o.id,o.origin,o.destination,o.trip_date,o.trip_time,o.passengers,o.customer_user_id IS NOT NULL AS linked FROM carrier_orders o
+ WHERE o.carrier_user_id=$1 AND ${active} ORDER BY o.trip_date DESC,o.trip_time DESC`,
+        [a.id],
+      )
+    ).rows;
+  }
+  const order = Number(new URL(req.url).searchParams.get("order"));
+  if (!carrier && !owner && (!Number.isSafeInteger(order) || order <= 0))
+    return denied();
+  const scope = owner
+    ? "TRUE"
+    : carrier
+      ? "r.carrier=$1 AND o.carrier_user_id=$1"
+      : "o.customer_user_id=$1 AND o.id=$2 AND o.carrier_user_id=r.carrier";
+  const fields = owner
+    ? "o.carrier_name,r.carrier"
+    : `r.pickup,r.vehicle, o.origin,o.destination,
+ CASE WHEN r.ended IS NULL AND r.fix>now()-interval '90 seconds' THEN r.lat END AS lat,
+ CASE WHEN r.ended IS NULL AND r.fix>now()-interval '90 seconds' THEN r.lon END AS lon`;
+  response.runs = (
+    await pool.query(
+      `SELECT r.id,r.order_id,r.model,r.started,r.expires,r.ended,r.stage,r.eta,r.fix,r.events,${fields}
+ FROM fleet_runs r JOIN carrier_orders o ON o.id=r.order_id
+ WHERE ${scope} AND ((r.ended IS NULL AND ${active} AND r.expires>now()) OR r.ended>now()-interval '30 days')
+ ORDER BY r.ended DESC NULLS FIRST,r.started DESC`,
+      owner ? [] : carrier ? [a.id] : [a.id, order],
+    )
+  ).rows;
+  return json(response);
+}
+class Refused extends Error {}
+function fail(message: string): never {
+  throw new Refused(message);
+}
+const uuid = (v: unknown) =>
+  typeof v === "string" &&
+  /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(v);
+export async function POST(req: Request) {
+  if (
+    !req.headers.get("content-type")?.includes("application/json") ||
+    req.headers.get("sec-fetch-site") === "cross-site"
+  )
+    return denied();
+  const a = await access(req);
+  if (!a || a.role === "customer") return denied();
+  const raw = await req.text();
+  if (raw.length > 4000) return error("Слишком длинный запрос");
+  const b = await Promise.resolve()
+    .then(() => JSON.parse(raw))
+    .catch(() => null);
+  if (!b || typeof b.action !== "string") return error("Проверьте данные");
+  const { action, vehicle, order, run } = b;
+  const owner = a.role === "owner";
+  const carrier = owner ? b.carrier : a.id;
+  if (!uuid(carrier)) return denied();
+  if (owner && !["block", "allow", "stop"].includes(action)) return denied();
+  if (!owner && ["block", "allow"].includes(action)) return denied();
+  const c = await pool.connect();
+  let token: string | undefined;
+  try {
+    await c.query("BEGIN");
+    if (!owner)
+      await c.query(
+        "INSERT INTO fleet_sources(carrier) VALUES ($1) ON CONFLICT DO NOTHING",
+        [carrier],
+      );
+    const source = (
+      await c.query("SELECT * FROM fleet_sources WHERE carrier=$1 FOR UPDATE", [
+        carrier,
+      ])
+    ).rows[0];
+    if (!source) fail("Источник не найден");
+    if (action === "allow" && !source.blocked) fail("Парк уже разблокирован");
+    if (source.blocked && action !== "allow")
+      fail("Подключение приостановлено владельцем площадки");
+    await c.query(expire + " AND carrier=$1", [carrier]);
+    const close = async (reason: string, id: number | null = null) => {
+      const result = await c.query(
+        `UPDATE fleet_runs SET ended=now(),stage=$2,lat=NULL,lon=NULL,fix=NULL WHERE carrier=$1 AND ended IS NULL AND ($3::int IS NULL OR id=$3)`,
+        [carrier, reason, id],
+      );
+      if (id !== null && !result.rowCount)
+        fail("Рейс уже закрыт или недоступен");
+    };
+    if (["key", "disconnect", "block", "allow"].includes(action)) {
+      if (action === "key") token = randomBytes(32).toString("hex");
+      if (action !== "key" || source.token_hash)
+        await close(
+          owner ? "Показ остановлен владельцем" : "Источник отключён",
+        );
+      await c.query(
+        "UPDATE fleet_sources SET token_hash=$2,blocked=$3,changed_at=now() WHERE carrier=$1",
+        [
+          carrier,
+          token ? createHash("sha256").update(token).digest("hex") : null,
+          action === "block",
+        ],
+      );
+      await c.query("UPDATE fleet_devices SET last_fix=NULL WHERE carrier=$1", [
+        carrier,
+      ]);
+    } else if (action === "bind") {
+      if (!uuid(vehicle) || typeof b.external !== "string")
+        fail("Проверьте машину и ID");
+      const ext = b.external.trim();
+      if (ext.length > 120 || /[\x00-\x1f]/.test(ext))
+        fail("Неверный ID датчика");
+      const v = await c.query(
+        "SELECT id FROM carrier_vehicles WHERE id=$1 AND user_id=$2 FOR UPDATE",
+        [vehicle, carrier],
+      );
+      if (!v.rowCount) fail("Машина не найдена");
+      if (
+        (
+          await c.query(
+            "SELECT id FROM fleet_runs WHERE vehicle=$1 AND ended IS NULL",
+            [vehicle],
+          )
+        ).rowCount
+      )
+        fail("Сначала завершите активный рейс");
+      await c.query(
+        "DELETE FROM fleet_devices WHERE vehicle=$1 AND carrier=$2",
+        [vehicle, carrier],
+      );
+      if (ext)
+        await c.query(
+          "INSERT INTO fleet_devices(vehicle,carrier,external_id) VALUES ($1,$2,$3)",
+          [vehicle, carrier, ext],
+        );
+    } else if (action === "start") {
+      if (!Number.isInteger(order) || !uuid(vehicle) || b.authorized !== true)
+        fail("Подтвердите разрешение на показ рейса");
+      const o = (
+        await c.query(
+          `SELECT * FROM carrier_orders o WHERE id=$1 AND carrier_user_id=$2 AND ${active} FOR UPDATE`,
+          [order, carrier],
+        )
+      ).rows[0];
+      if (!o || !o.customer_user_id)
+        fail("Нужен подтверждённый заказ с зарегистрированным заказчиком");
+      const planned = Date.parse(
+        o.trip_date + "T" + o.trip_time.slice(0, 5) + ":00+03:00",
+      );
+      if (
+        !Number.isFinite(planned) ||
+        planned - Date.now() > 3600000 ||
+        Date.now() - planned > 86400000
+      )
+        fail(
+          "Начать показ можно за час до подачи и в течение суток после неё. Время московское.",
+        );
+      const v = (
+        await c.query(
+          "SELECT * FROM carrier_vehicles WHERE id=$1 AND user_id=$2 FOR UPDATE",
+          [vehicle, carrier],
+        )
+      ).rows[0];
+      if (!v || v.seats < o.passengers)
+        fail("Проверьте принадлежность машины и количество мест");
+      if (
+        !Number.isInteger(b.hours) ||
+        b.hours < 1 ||
+        b.hours > 24 ||
+        typeof b.pickup !== "string" ||
+        !b.pickup.trim() ||
+        b.pickup.length > 150
+      )
+        fail("Укажите место встречи и срок показа");
+      if (run) {
+        if (
+          !Number.isInteger(run) ||
+          !(
+            await c.query(
+              "SELECT id FROM fleet_runs WHERE id=$1 AND order_id=$2 AND carrier=$3 AND ended IS NULL",
+              [run, order, carrier],
+            )
+          ).rowCount
+        )
+          fail("Назначение изменилось. Обновите список");
+        await close("Автобус заменён", run);
+      }
+      await c.query(
+        `INSERT INTO fleet_runs(carrier,vehicle,model,order_id,expires,pickup) VALUES ($1,$2,$3,$4,now()+$5::int*interval '1 hour',$6)`,
+        [carrier, vehicle, v.model, order, b.hours, b.pickup.trim()],
+      );
+    } else if (action === "stop" && Number.isInteger(run)) {
+      await close(owner ? "Остановлено владельцем" : "Показ завершён", run);
+    } else if (action === "stage" && Number.isInteger(run)) {
+      if (
+        ![
+          "Подача",
+          "На месте",
+          "Посадка открыта",
+          "В пути",
+          "Задержка",
+        ].includes(b.stage) ||
+        !Number.isInteger(b.minutes) ||
+        b.minutes < 0 ||
+        b.minutes > 720
+      )
+        fail("Проверьте статус и время подачи");
+      const res = await c.query(
+        `UPDATE fleet_runs SET stage=$3, eta=CASE WHEN $4::int>0 THEN now()+$4::int*interval '1 minute' END,
+ events=events||jsonb_build_array(jsonb_build_object('at',now(),'stage',$3::text,'minutes',$4::int))
+ WHERE id=$1 AND carrier=$2 AND ended IS NULL AND expires>now() AND jsonb_array_length(events)<250`,
+        [run, carrier, b.stage, b.minutes],
+      );
+      if (!res.rowCount) fail("Рейс недоступен или журнал заполнен");
+    } else fail("Неизвестное действие");
+    await c.query("COMMIT");
+    return json({ ok: true, token });
+  } catch (e) {
+    await c.query("ROLLBACK");
+    if (e instanceof Refused) return error(e.message, 409);
+    if ((e as { code?: string }).code === "23505")
+      return error("Этот датчик, автобус или заказ уже назначен", 409);
+    return error("Не удалось сохранить изменения", 500);
+  } finally {
+    c.release();
+  }
+}
