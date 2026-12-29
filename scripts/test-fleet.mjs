@@ -1,0 +1,169 @@
+// Run with node --env-file=.env.local scripts/test-fleet.mjs on the isolated local copy.
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import pg from "pg";
+const base = "http://127.0.0.1:3100";
+assert.equal(new URL(process.env.DATABASE_URL).hostname, "127.0.0.1");
+assert.equal(process.env.APP_URL, "http://localhost:3100");
+const db = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const tag = randomUUID();
+let checks = 0;
+async function request(path, cookie = "", body, expected = 200, token) {
+  const res = await fetch(base + path, {
+    method: body ? "POST" : "GET",
+    headers: {
+      "Content-Type": "application/json",
+      cookie,
+      ...(token ? { Authorization: "Bearer " + token } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  assert.equal(
+    res.status,
+    expected,
+    path + " " + (body?.action || "") + " returned " + res.status,
+  );
+  checks++;
+  const json = res.headers.get("content-type")?.includes("json")
+    ? await res.json()
+    : {};
+  return { ...json, cookie: res.headers.get("set-cookie")?.split(";")[0] };
+}
+const fleet = "/api/fleet?role=";
+const account = async (role, i) =>
+  request(
+    "/api/auth/register",
+    "",
+    {
+      role,
+      name: "ТП Проверка",
+      email: tag + i + "@example.test",
+      password: randomUUID(),
+      pdConsent: true,
+      policyConsent: true,
+    },
+    201,
+  );
+const ids = [];
+try {
+  const admin = (
+    await request("/api/owner/session", "", {
+      login: process.env.PLATFORM_ADMIN_LOGIN,
+      password: process.env.PLATFORM_ADMIN_KEY,
+    })
+  ).cookie;
+  const p = await account("carrier", 1),
+    other = await account("carrier", 2),
+    u = await account("customer", 3),
+    foreign = await account("customer", 4);
+  const carrier = (await request("/api/auth/me", p.cookie)).user.id;
+  const customer = (await request("/api/auth/me", u.cookie)).user.id;
+  const vehicles = (
+    await db.query(
+      "insert into carrier_vehicles(user_id,model,seats,year,price_per_day) values ($1,'Тест А',40,2024,5000),($1,'Тест Б',38,2025,6000) returning id",
+      [carrier],
+    )
+  ).rows;
+  const [v, v2] = vehicles.map((x) => x.id);
+  for (let i = 0; i < 2; i++)
+    ids.push(
+      (
+        await db.query(
+          `insert into carrier_orders(carrier_user_id,carrier_id,carrier_name,customer_user_id,origin,destination,trip_date,trip_time,passengers,contact_name,phone,status) values ($1,0,'Тест',$2,'А','Б',to_char(now() at time zone 'Europe/Moscow','YYYY-MM-DD'),to_char(now() at time zone 'Europe/Moscow','HH24:MI'),12,'Тест','0','approved') returning id`,
+          [carrier, customer],
+        )
+      ).rows[0].id,
+    );
+  const order = ids[0],
+    car = (b, status) => request(fleet + "carrier", p.cookie, b, status),
+    customerRead = (cookie = u.cookie) =>
+      request(fleet + "customer&order=" + order, cookie);
+  const owner = (b) => request(fleet + "owner", admin, b);
+  await request(fleet + "carrier", "", null, 403);
+  await request(fleet + "owner", u.cookie, null, 403);
+  await request(fleet + "carrier", u.cookie, { action: "key" }, 403);
+  const token = (await car({ action: "key" })).token;
+  const bind = { action: "bind", vehicle: v, external: "test-A" };
+  await request(fleet + "carrier", other.cookie, bind, 409);
+  await car(bind);
+  await car({ ...bind, vehicle: v2 }, 409);
+  await car({ ...bind, vehicle: v2, external: "test-B" });
+  const start = {
+    action: "start",
+    order,
+    vehicle: v,
+    authorized: true,
+    pickup: "Выход 3",
+    hours: 1,
+  };
+  await car({ ...start, authorized: false }, 409);
+  await car(start);
+  const run = (await car()).runs[0].id;
+  await car({ ...start, order: ids[1] }, 409);
+  await car(bind, 409);
+  const post = (b, status = 204, key = token) =>
+    request("/api/fleet/positions", "", b, status, key);
+  const point = (id = "test-A") => ({
+    deviceId: id,
+    latitude: 55.75,
+    longitude: 37.61,
+    fixTime: new Date().toISOString(),
+  });
+  await post(point(), 401, "bad");
+  await post({ ...point(), latitude: 99 }, 422);
+  await post({
+    ...point(),
+    fixTime: new Date(Date.now() - 180000).toISOString(),
+  });
+  assert.equal((await customerRead()).runs[0].lat, null);
+  await post({
+    device: { uniqueId: "test-A" },
+    position: { ...point(), deviceId: 42, valid: true },
+  });
+  assert.equal((await customerRead()).runs[0].lat, 55.75);
+  assert.equal((await customerRead(foreign.cookie)).runs.length, 0);
+  assert.equal((await request(fleet + "carrier", other.cookie)).runs.length, 0);
+  assert.ok(
+    !(await owner()).runs.some(
+      (x) => "lat" in x || "lon" in x || "pickup" in x,
+    ),
+  );
+  await car({ action: "stage", run, stage: "Задержка", minutes: 12 });
+  assert.equal((await customerRead()).runs[0].stage, "Задержка");
+  await car({ ...start, run, vehicle: v2 });
+  await post(point());
+  assert.equal((await customerRead()).runs[0].lat, null);
+  await post(point("test-B"));
+  assert.equal((await customerRead()).runs[0].lat, 55.75);
+  await owner({ action: "block", carrier });
+  await post(point(), 401);
+  await car({ action: "key" }, 409);
+  assert.ok((await customerRead()).runs.every((x) => !x.lat && x.ended));
+  await owner({ action: "allow", carrier });
+  await post(point(), 401);
+  await car(start);
+  await db.query("update carrier_orders set status='cancelled' where id=$1", [
+    order,
+  ]);
+  assert.ok((await customerRead()).runs.every((x) => x.ended));
+  await car({ ...start, order: ids[1] });
+  await db.query(
+    "update fleet_runs set expires=now()-interval '1 minute' where order_id=$1",
+    [ids[1]],
+  );
+  assert.ok((await car()).runs.every((x) => x.ended));
+  console.log(
+    "OK",
+    checks,
+    "requests: access, devices, signals, replacement, alerts, cancellation, revocation, expiry",
+  );
+} finally {
+  await db.query("delete from carrier_orders where id=any($1::int[])", [ids]);
+  await db.query("delete from user_consents where email=any($1::text[])", [
+    [1, 2, 3, 4].map((i) => tag + i + "@example.test"),
+  ]);
+  await db.query("delete from users where email=any($1::text[])", [
+    [1, 2, 3, 4].map((i) => tag + i + "@example.test"),
+  ]);
+  await db.end();
+}
