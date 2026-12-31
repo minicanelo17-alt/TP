@@ -230,6 +230,51 @@
   border: 1px solid rgba(134, 239, 172, 0.2);
 }
 
+.carrier-portal-shell .main-nav .carrier-search-link {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+  white-space: nowrap;
+  padding: 9px 10px;
+  color: #c8d9cf;
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  border-radius: 24px;
+}
+.carrier-search-link svg { flex: none; }
+.carrier-portal-shell .main-nav .carrier-search-link:hover { background: #123528; color: #bcff82; }
+.carrier-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.carrier-shortcuts button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid #29513f;
+  border-radius: 14px;
+  color: #eef9f3;
+  background: #102e24;
+  text-align: left;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.carrier-shortcuts small { display: block; color: #aac5b9; font-size: 12px; font-weight: 500; margin-top: 4px; }
+.carrier-shortcuts svg { flex: none; color: #b5ff82; }
+.carrier-shortcuts button:is(:hover,:focus-visible) { border-color: #a2ea71; background: #163d2e; }
+@media (max-width: 1100px) {
+  .carrier-shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .carrier-portal-shell .main-nav .carrier-search-link { padding: 8px 5px; font-size: 12px; gap: 5px; }
+}
+@media (max-width: 560px) {
+  .carrier-shortcuts button { align-items: flex-start; flex-direction: column; font-size: 13px; padding: 12px; gap: 7px; }
+}
+
 /* Обзор компании и автопарк */
 .carrier-fleet-section {
   display: grid;

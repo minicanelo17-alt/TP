@@ -56,6 +56,7 @@ export default function CarrierOnboarding() {
   const [error, setError] = useState("");
 
   const [showConditions, setShowConditions] = useState(false);
+  const [boardMode, setBoardMode] = useState<"all" | "private" | "prices">("all");
   const [tab, setTab] = useState<"fleet" | "subscription" | "tenders" | "orders" | "analytics" | "monitor">("fleet");
   useEffect(() => {
     const openMonitor = () => { if (window.location.hash === "#fleet-monitoring") setTab("monitor"); };
@@ -200,8 +201,8 @@ export default function CarrierOnboarding() {
             <Brand />
           </a>
           <nav className="main-nav" aria-label="Навигация кабинета">
-            <a href="/">
-              <Search size={16} />
+            <a className="carrier-search-link" href="/">
+              <Search size={16} aria-hidden="true" />
               <span>Поиск транспорта</span>
             </a>
             {hasProfile && (
@@ -536,7 +537,7 @@ export default function CarrierOnboarding() {
               <button
                 type="button"
                 className={tab === "tenders" ? "active" : ""}
-                onClick={() => setTab("tenders")}
+                onClick={() => { setBoardMode("all"); setTab("tenders"); }}
               >
                 <Megaphone size={16} />
                 Биржа заказов (Тендеры) <small>{tendersCount}</small>
@@ -562,7 +563,7 @@ export default function CarrierOnboarding() {
             {tab === "monitor" ? <FleetMonitor role="carrier" /> : tab === "subscription" ? (
               <SubscriptionTab user={user} data={data} busy={busy} onCall={call} />
             ) : tab === "tenders" ? (
-              <TendersTab data={data} onCountChange={setTendersCount} onNotify={notify} />
+              <TendersTab key={boardMode} initialMode={boardMode} data={data} onCountChange={setTendersCount} onNotify={notify} />
             ) : tab === "orders" ? (
               <OrdersTab data={data} onCountChange={setOrdersCount} onNotify={notify} />
             ) : tab === "analytics" ? (
@@ -570,6 +571,20 @@ export default function CarrierOnboarding() {
             ) : (
               /* ================= ВКЛАДКА «МОЙ АВТОПАРК И ПРОФИЛЬ» ================= */
               <div className="carrier-fleet-section">
+                <nav className="carrier-shortcuts" aria-label="Инструменты перевозчика">
+                  <button type="button" onClick={() => setTab("monitor")}>
+                    <MapPin size={20} /><span>Карта рейсов<small>ГЛОНАСС и задержки</small></span>
+                  </button>
+                  <button type="button" onClick={() => { setBoardMode("all"); setTab("tenders"); }}>
+                    <BusFront size={20} /><span>Обратный рейс<small>Подобрать заказ</small></span>
+                  </button>
+                  <button type="button" onClick={() => { setBoardMode("private"); setTab("tenders"); }}>
+                    <ClipboardList size={20} /><span>Закрытые тендеры<small>Мои приглашения</small></span>
+                  </button>
+                  <button type="button" onClick={() => { setBoardMode("prices"); setTab("tenders"); }}>
+                    <BarChart3 size={20} /><span>Цены на маршрутах<small>Статистика за 90 дней</small></span>
+                  </button>
+                </nav>
                 {/* Карточка компании */}
                 <div className="fleet-card carrier-company-overview">
                   <img

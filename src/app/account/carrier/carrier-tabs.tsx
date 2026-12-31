@@ -402,10 +402,12 @@ export function SubscriptionTab({
 }
 
 export function TendersTab({
+  initialMode = "all",
   data,
   onCountChange,
   onNotify,
 }: {
+  initialMode?: "all" | "private" | "prices";
   data: OnboardingData;
   onCountChange: (count: number) => void;
   onNotify: (message: string, isError?: boolean) => void;
@@ -454,7 +456,7 @@ export function TendersTab({
     (data.profile?.cities || []).map((c) => normalizeCityKey(c)).filter(Boolean),
   );
 
-  const [from,setFrom]=useState(""),[to,setTo]=useState(""),[after,setAfter]=useState(""),[seats,setSeats]=useState(""),[privateOnly,setPrivate]=useState(false);
+  const [from,setFrom]=useState(""),[to,setTo]=useState(""),[after,setAfter]=useState(""),[seats,setSeats]=useState(""),[privateOnly,setPrivate]=useState(initialMode === "private");
   const reverse=(t:Leg)=>{
     setFrom(normalizeCityKey(t.destination));setTo(normalizeCityKey(t.origin));
     setAfter(t.tripDate?t.tripDate+"T"+t.tripTime.slice(0,5):"");setOnlyMyCities(false);setPrivate(false);
@@ -507,7 +509,7 @@ export function TendersTab({
 
   return (
     <div className="carrier-tab-stack">
-      <Prices/>
+      <Prices initiallyOpen={initialMode === "prices"}/>
       <div className="tp-tool"><div className="tp-content">
       <div className="tp-line"><b>Обратный рейс</b><button type="button" onClick={()=>{setFrom("");setTo("");setSeats("");setAfter("");setPrivate(false);setOnlyMyCities(false)}}>Сбросить</button></div>
       <p>Укажите, где и когда освободится автобус. «Найти обратный» меняет города местами. Уточните время освобождения после высадки. Поиск по 500 последним заявкам с приоритетом приглашений.</p>
@@ -670,9 +672,9 @@ export function TendersTab({
       ) : (
         <div className="carrier-panel carrier-empty-box">
           <Megaphone size={30} />
-          <h3>{tenders.length?"Нет совпадений":"Пока нет открытых тендеров"}</h3>
+          <h3>{privateOnly && !tenders.some(t=>t.privateTender)?"Приглашений пока нет":tenders.length?"Нет совпадений":"Пока нет открытых тендеров"}</h3>
           <p>
-            {tenders.length?"Измените условия поиска или сбросьте фильтры.":"Здесь появятся заявки заказчиков и закрытые приглашения."}
+            {privateOnly && !tenders.some(t=>t.privateTender)?"Приглашения появятся, когда заказчик выберет вашу компанию для закрытого тендера.":tenders.length?"Измените условия поиска или сбросьте фильтры.":"Здесь появятся заявки заказчиков и закрытые приглашения."}
           </p>
         </div>
       )}

@@ -12,17 +12,19 @@ import "./operations.css";
 
 const rub = (n: number) => n.toLocaleString("ru-RU") + " ₽";
 function Tool({
+  initiallyOpen = false,
   title,
   hint,
   icon,
   children,
 }: {
+  initiallyOpen?: boolean;
   title: string;
   hint: string;
   icon: ReactNode;
   children: ReactNode;
 }) {
-  const [open, set] = useState(false);
+  const [open, set] = useState(initiallyOpen);
   return (
     <div className="tp-tool">
       <button
@@ -109,10 +111,11 @@ function usePanel<T>(mode: string) {
   return { data, send, busy, bar };
 }
 
-export function Prices() {
+export function Prices({ initiallyOpen = false }: { initiallyOpen?: boolean }) {
   return (
     <Tool
-      title="Цены на маршрутах"
+      initiallyOpen={initiallyOpen}
+        title="Цены на маршрутах"
       hint="Предложения на открытой бирже за 90 дней"
       icon={<ChartNoAxesCombined />}
     >
