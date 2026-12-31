@@ -210,10 +210,10 @@ function PlanCards({ data, busy, onCall, upgrade = false }: {
             {current ? (
               <span className="plan-card-current"><CircleCheck size={14} /> Ваш тариф</span>
             ) : locked ? null : (
-              <Button type="button" busy={busy} secondary={id === "base"} disabled={!data.configured}
+              <Button className="plan-payment" type="button" busy={busy} secondary={id === "base"} disabled={!data.configured}
                 title={data.configured ? undefined : "Онлайн-оплата временно недоступна"}
                 onClick={() => void onCall("/api/carrier/payment", { plan: id })}>
-                {upgrade ? "Перейти" : "Оплатить"} через ЮKassa <ArrowRight size={15} />
+                <span>{upgrade ? "Перейти" : "Оплатить"} через ЮKassa</span>
               </Button>
             )}
           </div>

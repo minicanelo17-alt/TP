@@ -50,7 +50,7 @@ export default function LegacyOwnerTools({ refreshKey = 0 }: { refreshKey?: numb
           initialData={initialData}
           forceOpen
           embedded
-          hiddenTabs={["analytics"]}
+          hiddenTabs={["analytics", "support"]}
           refresh={refresh}
           notify={(message, isError) => {
             setNotice(isError ? "Ошибка: " + message : message);

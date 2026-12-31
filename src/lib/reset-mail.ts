@@ -12,6 +12,10 @@ function smtpConfig() {
   return { host, port, user, pass, from };
 }
 
+export function supportSender() {
+  return smtpConfig()?.from ?? null;
+}
+
 export function resetMailConfigured() {
   return smtpConfig() !== null;
 }

@@ -100,6 +100,7 @@
       "tag": "0013_fleet_setup",
       "breakpoints": true
     },
-    {"idx":14,"version":"7","when":1798761600000,"tag":"0014_operations","breakpoints":true}
+    {"idx":14,"version":"7","when":1798761600000,"tag":"0014_operations","breakpoints":true},
+    {"idx":15,"version":"7","when":1798848000000,"tag":"0015_support_inbox","breakpoints":true}
   ]
 }

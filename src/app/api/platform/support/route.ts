@@ -14,6 +14,7 @@ export async function POST(request: Request) {
     if (!hasConsent(body)) return json({ error: CONSENT_ERROR }, 400);
     const message = typeof body.message === "string" ? body.message.trim().slice(0, 3000) : "";
     const email = typeof body.email === "string" ? body.email.trim().slice(0, 200) : "";
+    if (!/^[^\s@,;<>:"\\()]+@[^\s@,;<>:"\\()]+\.[^\s@,;<>:"\\()]+$/.test(email) || String(body.email).trim().length > 200) return json({error:"Укажите корректный email для ответа."},400);
     if (!message) return json({ error: "Опишите вопрос." }, 400);
     const ticket = await addSupportTicket(email, message);
     const me = await getCurrentUser().catch(() => null);

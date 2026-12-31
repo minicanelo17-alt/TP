@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { BusFront, CheckCircle2, CircleAlert, Mail, MapPin, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { BusFront, CheckCircle2, CircleAlert, MapPin, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { CITIES } from "@/lib/types";
 import "./owner-moderation.css";
 
@@ -10,7 +10,7 @@ type Application = {
   userId: string; status: string; companyName: string; inn: string; ogrn: string | null; licenseNumber: string;
   phone: string; description: string | null; cities: string[]; published: boolean; corporateShuttle: boolean; email: string; updatedAt: string; vehicles: Vehicle[];
 };
-type Ticket = { id: number; email: string; message: string; createdAt: string };
+import SupportInbox from "./support-inbox";
 
 const busLabel: Record<string, string> = { medium: "средний", large: "большой", double_decker: "двухэтажный" };
 const dateText = (value: string) => new Date(value).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short" });
@@ -18,18 +18,15 @@ const money = (n: number) => new Intl.NumberFormat("ru-RU").format(n) + " ₽";
 
 export default function OwnerModeration({ onChanged }: { onChanged?: () => void }) {
   const [apps, setApps] = useState<Application[]>([]);
-  const [tickets, setTickets] = useState<Ticket[]>([]);
+
   const [cityRows, setCityRows] = useState<Record<string, string[]>>({});
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
   const load = useCallback(async () => {
-    const [appResponse, ticketResponse] = await Promise.all([
-      fetch("/api/owner/applications", { cache: "no-store" }),
-      fetch("/api/owner/support", { cache: "no-store" }),
-    ]);
-    if (!appResponse.ok || !ticketResponse.ok) throw new Error("Не удалось загрузить анкеты и обращения.");
+    const appResponse = await fetch("/api/owner/applications", {cache:"no-store"});
+    if (!appResponse.ok) throw new Error("Не удалось загрузить анкеты.");
     const loadedApps = (await appResponse.json()).applications as Application[];
     setApps(loadedApps);
     setCityRows((prev) => {
@@ -41,11 +38,11 @@ export default function OwnerModeration({ onChanged }: { onChanged?: () => void 
       }
       return next;
     });
-    setTickets((await ticketResponse.json()).tickets);
+
   }, []);
 
   useEffect(() => {
-    load().catch(() => setError("Не удалось загрузить анкеты и обращения."));
+    load().catch(() => setError("Не удалось загрузить анкеты."));
   }, [load]);
 
   const rowsFor = (app: Application) => cityRows[app.userId] ?? (app.cities?.length ? app.cities : [""]);
@@ -188,18 +185,6 @@ export default function OwnerModeration({ onChanged }: { onChanged?: () => void 
       </details>}
     </div>
 
-    <div id="owner-support" className="owner-card owner-moderation">
-      <h2>Обращения с сайта · {tickets.length}</h2>
-      <p>Вопросы из формы поддержки на сайте. Новые обращения появляются здесь сразу после отправки.</p>
-      {tickets.length ? <div className="owner-list">{tickets.map((t) => (
-        <div className="owner-entry owner-ticket" key={t.id}>
-          <div>
-            <strong><Mail size={14} /> {t.email || "email не указан"}</strong>
-            <small>№ {t.id} · {dateText(t.createdAt)}</small>
-            <p>{t.message}</p>
-          </div>
-        </div>
-      ))}</div> : <div className="owner-empty">Обращений пока нет.</div>}
-    </div>
+    <SupportInbox />
   </>;
 }

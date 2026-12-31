@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { db } from "@/db";
+import { db, pool } from "@/db";
 import { catalogEntries, platformSettings, platformStore } from "@/db/schema";
 import { seedSharedState } from "@/lib/mock-server";
 import { getPlatformSettings } from "@/lib/carrier-billing";
@@ -154,23 +154,10 @@ export async function applyAdminPut(body: Record<string, unknown>): Promise<Shar
     state.billing = { ...state.billing, ...incoming, subscriptionPrice: validPrice };
   }
 
-  // Обращения приходят и от посетителей, поэтому объединяем списки, а не перезаписываем.
-  const tickets = list<StoredTicket>(body.tickets);
-  if (tickets) {
-    const known = new Set(state.tickets.map((t) => t.id));
-    const merged = [...state.tickets, ...tickets.filter((t) => !known.has(t.id))];
-    state.tickets = merged.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 1000);
-  }
-
   return saveShared(state);
 }
 
-/** Обращение из формы поддержки на публичном сайте. */
-export async function addSupportTicket(email: string, message: string): Promise<StoredTicket> {
-  const state = await getShared();
-  state.ticketSeq += 1;
-  const ticket: StoredTicket = { id: state.ticketSeq, email, message, createdAt: new Date().toISOString() };
-  state.tickets = [ticket, ...state.tickets].slice(0, 1000);
-  await saveShared(state);
-  return ticket;
+export async function addSupportTicket(email:string,message:string):Promise<StoredTicket>{
+  const result=await pool.query<StoredTicket>('INSERT INTO support_inbox(email,message) VALUES ($1,$2) RETURNING id,email,message,created_at AS "createdAt"',[email,message]);
+  return result.rows[0];
 }
