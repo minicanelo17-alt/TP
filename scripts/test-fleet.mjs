@@ -88,6 +88,75 @@ try {
   await car(bind);
   await car({ ...bind, vehicle: v2 }, 409);
   await car({ ...bind, vehicle: v2, external: "test-B" });
+  const profile = {
+    action: "profile",
+    companyName: "Тестовый парк",
+    inn: "0000000000",
+    phone: "0000000000",
+    licenseNumber: "TEST-123",
+    pdConsent: true,
+    policyConsent: true,
+    publicationConsent: true,
+    cities: [
+      "Большие Вязёмы",
+      "большие вяземы",
+      "Усть-Катав",
+      "Красный Яр",
+      "СПб",
+    ],
+  };
+  await request("/api/carrier/onboarding", p.cookie, profile);
+  const saved = (await request("/api/carrier/onboarding", p.cookie)).profile
+    .cities;
+  assert.deepEqual(saved, [
+    "Большие Вязёмы",
+    "Усть-Катав",
+    "Красный Яр",
+    "Санкт-Петербург",
+  ]);
+  const view = {
+    action: "view",
+    vehicle: v,
+    external: "test-A",
+    hours: 1,
+    authorized: true,
+  };
+  await request(fleet + "carrier", other.cookie, view, 409);
+  await car({ ...view, authorized: false }, 409);
+  await car(view);
+  const sendPrivate = () =>
+    request(
+      "/api/fleet/positions",
+      "",
+      {
+        deviceId: "test-A",
+        latitude: 55.76,
+        longitude: 37.62,
+        fixTime: new Date().toISOString(),
+      },
+      204,
+      token,
+    );
+  const privateVehicle = async () =>
+    (await car()).vehicles.find((item) => item.id === v);
+  assert.equal((await privateVehicle()).view_lat, null);
+  await sendPrivate();
+  assert.equal((await privateVehicle()).view_lat, 55.76);
+  assert.equal((await customerRead()).runs.length, 0);
+  assert.ok(!("vehicles" in (await owner())));
+  assert.equal(
+    (await request(fleet + "carrier", other.cookie)).vehicles.length,
+    0,
+  );
+  await car({ action: "hide", vehicle: v });
+  await sendPrivate();
+  assert.equal((await privateVehicle()).view_lat, null);
+  await car(view);
+  await db.query(
+    "update fleet_devices set view_until=now()-interval '1 minute' where vehicle=$1",
+    [v],
+  );
+  assert.equal((await privateVehicle()).view_lat, null);
   const start = {
     action: "start",
     order,
