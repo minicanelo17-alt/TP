@@ -17,7 +17,7 @@ import {
   ALL_CHILDREN_EQUIPMENT_KEYS,
   CHILDREN_EQUIPMENT,
 } from "@/lib/children-opgd";
-import { AMENITIES, BUS_CLASSES, CITIES, KINDS } from "@/lib/types";
+import { AMENITIES, BUS_CLASSES, CITIES, KINDS, normalizeCityList } from "@/lib/types";
 import { Button, Field, Modal, Notice } from "@/components/ui";
 import {
   compressImageFile,
@@ -60,7 +60,7 @@ export default function CompanyFormModal({
   onSaved: (message: string, goToSubscription?: boolean) => Promise<void>;
 }) {
   const [cities, setCities] = useState<string[]>(
-    editing?.cities?.length ? [...editing.cities] : [""],
+    normalizeCityList(editing?.cities),
   );
   const [amenities, setAmenities] = useState<string[]>(
     editing?.amenities
@@ -87,7 +87,37 @@ export default function CompanyFormModal({
   const [uploadingIdx, setUploadingIdx] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const lastCityRef = useRef<HTMLInputElement | null>(null);
+  const cityRef = useRef<HTMLInputElement | null>(null);
+  const [draftCity, setDraftCity] = useState("");
+  const [cityError, setCityError] = useState("");
+  const cityKey = (name: string) => name.trim().toLowerCase().replaceAll("ё", "е");
+  const suggestions = draftCity.trim() ? CITIES.filter((name) =>
+    cityKey(name).includes(cityKey(draftCity)) && !cities.some((c) => cityKey(c) === cityKey(name))
+  ).slice(0, 5) : [];
+
+  function collectCities(raw: string, submitting = false) {
+    const names = raw.split(/[,;\r\n]+/).map((v) => v.trim()).filter(Boolean);
+    let next = cities;
+    let message = "";
+    if (!names.length && (!submitting || !cities.length || raw.trim())) message = "Введите название города или посёлка.";
+    for (const name of names) {
+      const normalized = normalizeCityList([name])[0];
+      if (!normalized || name.length > 100 || !/\p{L}/u.test(normalized)) {
+        message = "Укажите название населённого пункта от 2 до 100 символов.";
+        break;
+      }
+      if (next.some((c) => cityKey(c) === cityKey(normalized))) continue;
+      if (next.length >= 50) { message = "Можно указать до 50 городов."; break; }
+      next = [...next, normalized];
+    }
+    if (!submitting && !message && next.length === cities.length) message = "Этот город уже добавлен.";
+    setCityError(message);
+    if (message) { cityRef.current?.focus(); return null; }
+    setCities(next);
+    setDraftCity("");
+    if (!submitting) cityRef.current?.focus();
+    return next;
+  }
 
   const toggleItem = (list: string[], value: string, set: (v: string[]) => void) => {
     set(list.includes(value) ? list.filter((x) => x !== value) : [...list, value]);
@@ -117,11 +147,8 @@ export default function CompanyFormModal({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const cleanedCities = cities.map((c) => c.trim()).filter(Boolean);
-    if (!cleanedCities.length) {
-      setError("Укажите хотя бы один город, в который вы ездите.");
-      return;
-    }
+    const cleanedCities = collectCities(draftCity, true);
+    if (!cleanedCities) return;
 
     const preparedVehicles = initialVehicles
       .filter((v) => v.model.trim().length > 0)
@@ -479,56 +506,44 @@ export default function CompanyFormModal({
           Города, в которых вы работаете
         </h3>
         <div className="carrier-cities-box">
-          <p className="carrier-muted">
-            Одна строчка — один город. По этим городам заказчики найдут вашу компанию в поиске.
-          </p>
-          <div className="carrier-cities-list">
-            {cities.map((city, idx) => (
-              <div className="carrier-city-row" key={idx}>
-                <input
-                  ref={idx === cities.length - 1 ? lastCityRef : null}
-                  type="text"
-                  list="tp-form-cities-datalist"
-                  maxLength={100}
-                  value={city}
-                  onChange={(e) =>
-                    setCities((prev) => prev.map((item, i) => (i === idx ? e.target.value : item)))
-                  }
-                  placeholder={idx === 0 ? "Например: Санкт-Петербург" : "Введите название города"}
-                  aria-label={`Город ${idx + 1}`}
-                />
-                <button
-                  type="button"
-                  className="carrier-city-remove"
-                  title="Удалить город"
-                  aria-label={`Удалить город ${idx + 1}`}
-                  onClick={() =>
-                    setCities((prev) => (prev.length <= 1 ? [""] : prev.filter((_, i) => i !== idx)))
-                  }
-                >
-                  <Trash2 size={15} />
-                </button>
-              </div>
+          <p className="carrier-muted">Введите любой город или посёлок. Выбирать из подсказок необязательно. Можно вставить несколько названий через запятую.</p>
+          <div className="carrier-cities-chips" aria-live="polite">
+            {cities.map((city) => (
+              <button key={city} type="button" className="carrier-city-chip"
+                title={"Удалить " + city} aria-label={"Удалить город " + city}
+                style={{cursor:"pointer",overflowWrap:"anywhere",maxWidth:"100%"}}
+                onClick={() => { setCities(cities.filter((c) => c !== city)); setCityError(""); }}>
+                {city} ×
+              </button>
             ))}
           </div>
-          <datalist id="tp-form-cities-datalist">
-            {CITIES.map((c) => (
-              <option key={c} value={c} />
-            ))}
-          </datalist>
-          {cities.length < 50 && (
-            <button
-              type="button"
-              className="carrier-city-add"
-              onClick={() => {
-                setCities((prev) => [...prev, ""]);
-                requestAnimationFrame(() => lastCityRef.current?.focus());
+          <div className="carrier-city-row" style={{gridTemplateColumns:"minmax(0, 1fr)"}}>
+            <input ref={cityRef} type="text" autoComplete="off" value={draftCity}
+              onChange={(e) => { setDraftCity(e.currentTarget.value); setCityError(""); }}
+              onPaste={(e) => {
+                const text = e.clipboardData.getData("text");
+                if (/[\r\n]/.test(text)) {
+                  e.preventDefault();
+                  const input = e.currentTarget;
+                  setDraftCity(draftCity.slice(0,input.selectionStart ?? 0) + text.replace(/[\r\n]+/g,", ") + draftCity.slice(input.selectionEnd ?? draftCity.length));
+                  setCityError("");
+                }
               }}
-            >
-              <Plus size={15} />
-              Добавить город
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing) {e.preventDefault(); collectCities(draftCity);}
+              }}
+              placeholder="Введите название населённого пункта" aria-label="Город или посёлок"/>
+          </div>
+          {!!suggestions.length && <div className="carrier-cities-chips">
+            {suggestions.map((city) => <button key={city} type="button" className="carrier-city-add" onClick={() => collectCities(city)}>{city}</button>)}
+          </div>}
+          {cityError && <div role="alert" style={{color:"#ffafa1"}}>{cityError}</div>}
+          <div style={{display:"flex",gap:12,alignItems:"center",flexWrap:"wrap"}}>
+            <button type="button" className="carrier-city-add" onClick={() => collectCities(draftCity)}>
+              <Plus size={15} /> Добавить город
             </button>
-          )}
+            <span className="carrier-muted">{cities.length} из 50 · Enter для добавления</span>
+          </div>
         </div>
 
         <h3 className="form-section-title">
