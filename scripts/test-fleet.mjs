@@ -82,7 +82,53 @@ try {
   await request(fleet + "carrier", "", null, 403);
   await request(fleet + "owner", u.cookie, null, 403);
   await request(fleet + "carrier", u.cookie, { action: "key" }, 403);
+  const setup = (provider, status) =>
+    car({ action: "setup", provider }, status);
+  await setup("unsupported", 409);
+  for (const id of [
+    "traccar",
+    "wialon",
+    "gsoft",
+    "omni",
+    "scout",
+    "other",
+    "json",
+    "gsystem",
+  ]) {
+    await setup(id);
+    assert.equal((await car()).sources[0].provider, id);
+  }
+  const help = {
+    action: "help",
+    provider: "gsystem",
+    note: "Какой формат передачи нужен?",
+  };
+  await car({ ...help, note: "Bearer " + "a".repeat(64) }, 409);
+  await car(help);
+  await car(help, 409);
+  const ticket = (await owner()).sources.find((x) => x.carrier === carrier);
+  assert.equal(ticket.help_note, help.note);
+  assert.ok(
+    !(await request(fleet + "carrier", other.cookie)).sources.some(
+      (s) => s.carrier === carrier,
+    ),
+  );
+  const reply = {
+    action: "reply",
+    provider: "gsystem",
+    carrier,
+    at: ticket.help_at,
+    note: "Уточните поддержку JSON.",
+  };
+  await car(reply, 403);
+  await owner(reply);
+  assert.equal((await car()).sources[0].help_reply, reply.note);
+  await car({ action: "withdraw", provider: "gsystem", at: ticket.help_at });
+  assert.equal((await car()).sources[0].help_at, null);
+  await setup("json");
   const token = (await car({ action: "key" })).token;
+  await setup("scout", 409);
+  assert.equal((await car()).sources[0].provider, "json");
   const bind = { action: "bind", vehicle: v, external: "test-A" };
   await request(fleet + "carrier", other.cookie, bind, 409);
   await car(bind);

@@ -1,3 +1,4 @@
+import { systems } from "@/lib/fleet-systems";
 import { createHash, randomBytes } from "node:crypto";
 import { pool } from "@/db";
 import { expire } from "@/lib/fleet-expiry";
@@ -30,12 +31,12 @@ export async function GET(req: Request) {
   if (carrier || owner) {
     response.sources = (
       await pool.query(
-        `SELECT s.carrier,s.blocked,s.token_hash IS NOT NULL AS connected,
+        `SELECT s.carrier,s.blocked,s.provider,s.help_at,s.help_note,s.help_reply,s.token_hash IS NOT NULL AS connected,
  coalesce(p.company_name,u.name) AS company,count(d.vehicle)::int AS devices,
  count(d.vehicle) FILTER(WHERE d.last_fix>now()-interval '90 seconds')::int AS online,max(d.last_fix) AS last
  FROM fleet_sources s JOIN users u ON u.id=s.carrier LEFT JOIN carrier_profiles p ON p.user_id=s.carrier
  LEFT JOIN fleet_devices d ON d.carrier=s.carrier WHERE ($1::uuid IS NULL OR s.carrier=$1)
- GROUP BY s.carrier,p.company_name,u.name ORDER BY company`,
+ GROUP BY s.carrier,p.company_name,u.name ORDER BY (s.help_at IS NOT NULL AND s.help_reply IS NULL) DESC,company`,
         [a.id],
       )
     ).rows;
@@ -107,8 +108,9 @@ export async function POST(req: Request) {
   const owner = a.role === "owner";
   const carrier = owner ? b.carrier : a.id;
   if (!uuid(carrier)) return denied();
-  if (owner && !["block", "allow", "stop"].includes(action)) return denied();
-  if (!owner && ["block", "allow"].includes(action)) return denied();
+  if (owner && !["block", "allow", "stop", "reply"].includes(action))
+    return denied();
+  if (!owner && ["block", "allow", "reply"].includes(action)) return denied();
   const c = await pool.connect();
   let token: string | undefined;
   try {
@@ -136,7 +138,53 @@ export async function POST(req: Request) {
       if (id !== null && !result.rowCount)
         fail("Рейс уже закрыт или недоступен");
     };
-    if (["key", "disconnect", "block", "allow"].includes(action)) {
+    if (action === "setup") {
+      if (!systems.some((item) => item.id === b.provider))
+        fail("Выберите систему мониторинга");
+      if (source.provider !== b.provider) {
+        if (source.provider && source.token_hash)
+          fail("Для смены системы сначала отключите прежний источник.");
+        await c.query(
+          "UPDATE fleet_sources SET provider=$2,help_at=NULL,help_note=NULL,help_reply=NULL WHERE carrier=$1",
+          [carrier, b.provider],
+        );
+      }
+    } else if (
+      action === "help" ||
+      action === "reply" ||
+      action === "withdraw"
+    ) {
+      if (!source.provider || b.provider !== source.provider)
+        fail("Система изменилась. Обновите страницу.");
+      const note = typeof b.note === "string" ? b.note.trim() : "";
+      if (
+        note.length > 500 ||
+        /bearer\s|[a-f\d]{48}|password\s*[:=]|пароль\s*[:=]/i.test(note)
+      )
+        fail("Удалите ключи и пароли, оставьте до 500 знаков.");
+      if (action === "help") {
+        if (source.help_at && !source.help_reply)
+          fail("Заявка уже отправлена.");
+        await c.query(
+          "UPDATE fleet_sources SET help_at=date_trunc('milliseconds',clock_timestamp()),help_note=$2,help_reply=NULL WHERE carrier=$1",
+          [carrier, note],
+        );
+      } else {
+        if (!source.help_at || source.help_at.toISOString() !== b.at)
+          fail("Заявка изменилась. Обновите страницу.");
+        if (action === "reply") {
+          if (!note) fail("Введите ответ.");
+          await c.query(
+            "UPDATE fleet_sources SET help_reply=$2 WHERE carrier=$1",
+            [carrier, note],
+          );
+        } else
+          await c.query(
+            "UPDATE fleet_sources SET help_at=NULL,help_note=NULL,help_reply=NULL WHERE carrier=$1",
+            [carrier],
+          );
+      }
+    } else if (["key", "disconnect", "block", "allow"].includes(action)) {
       if (action === "key") token = randomBytes(32).toString("hex");
       if (action !== "key" || source.token_hash)
         await close(

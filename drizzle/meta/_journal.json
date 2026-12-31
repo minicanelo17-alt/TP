@@ -92,6 +92,13 @@
       "when": 1798502400000,
       "tag": "0012_fleet_private_view",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798675200000,
+      "tag": "0013_fleet_setup",
+      "breakpoints": true
     }
   ]
 }

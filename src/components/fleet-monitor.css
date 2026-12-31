@@ -258,3 +258,214 @@
     height: 240px;
   }
 }
+
+.fm-root .fp {
+  padding: clamp(14px, 2.5cqw, 30px);
+  margin-block: 16px;
+}
+.fp-title,
+.fp-next {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.fm-root .fp-title h3 {
+  font-size: 20px;
+  margin: 0;
+}
+.fp-badge {
+  background: #edf3ef;
+  border-radius: 20px;
+  color: #466358;
+  padding: 5px 12px;
+  font-weight: 650;
+  font-size: 12px;
+}
+.fp-steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 4px;
+  border-radius: 13px;
+  background: #edf4f0;
+  margin: 20px 0 16px;
+  gap: 4px;
+}
+.fm-root .fp-steps button:not(.leaflet-control button) {
+  border: 0;
+  background: transparent;
+  color: #486258;
+  padding: 10px;
+}
+.fp-steps button span {
+  width: 23px;
+  height: 23px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #dbe9e1;
+}
+.fm-root .fp-steps button[aria-current="step"]:not(.leaflet-control button) {
+  background: #103d32;
+  color: #fff;
+}
+.fp-steps button[aria-current="step"] span {
+  background: #b5fa82;
+  color: #123b30;
+}
+.fp-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.fm-root .fp-grid button.fp-choice:not(.leaflet-control button) {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 16px;
+  gap: 5px;
+  border-radius: 13px;
+  min-width: 0;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+.fm-root .fp-grid button.fp-choice:not(:disabled):hover,
+.fm-root .fp-grid button.fp-choice[aria-pressed="true"] {
+  background: #effce6;
+  border-color: #61aa65;
+  filter: none;
+}
+.fp-choice strong {
+  color: #123b30;
+  font-size: clamp(13px, 1.55cqw, 17px);
+  max-width: 100%;
+}
+.fp-choice .fp-icon {
+  display: grid;
+  place-items: center;
+  background: #e1f2ec;
+  color: #146b51;
+  border-radius: 11px;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 8px;
+}
+.fp-choice:nth-child(3n + 2) .fp-icon {
+  background: #eaf0ff;
+  color: #345fa5;
+}
+.fp-choice:nth-child(3n) .fp-icon {
+  background: #fff1d9;
+  color: #995811;
+}
+.fm-root .fp-choice small {
+  margin: 0 0 12px;
+  color: #587269;
+  font-weight: 400;
+}
+.fp-choice > span:last-child {
+  margin-top: auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  gap: 4px;
+  color: #54685f;
+  font-size: 12px;
+}
+.fp-choice > span.fp-ready:last-child {
+  color: #12714b;
+}
+.fp-guide {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.fp-guide > div,
+.fp-help {
+  padding: 17px;
+  background: #f4f8f5;
+  border-radius: 12px;
+  min-width: 0;
+}
+.fp-guide a {
+  color: #136049;
+  text-decoration: underline;
+  font-weight: 600;
+}
+.fp-help {
+  margin: 12px 0;
+  flex-basis: 100%;
+  background: #eef5f3;
+}
+.fp-help textarea {
+  display: block;
+  background: #fff;
+  color: #183f31;
+  border-radius: 9px;
+  border: 1px solid #c2d8cc;
+  padding: 12px;
+  width: 100%;
+  min-height: 88px;
+  margin: 8px 0;
+  font: inherit;
+  resize: vertical;
+}
+.fp-next {
+  margin-top: 18px;
+  border-top: 1px solid #dce7e0;
+  padding-top: 16px;
+}
+.fm-root .fp button:focus-visible {
+  outline: 3px solid #429c62;
+  outline-offset: 2px;
+}
+@container (max-width:870px) {
+  .fp-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width:610px) {
+  .fp-guide {
+    grid-template-columns: 1fr;
+  }
+  .fm-root .fp-steps button:not(.leaflet-control button) {
+    flex-direction: column;
+    font-size: 12px;
+    padding: 8px 2px;
+  }
+  .fp-grid {
+    gap: 7px;
+  }
+  .fm-root .fp-grid button.fp-choice:not(.leaflet-control button) {
+    padding: 11px;
+  }
+  .fp-choice strong {
+    font-size: 12px;
+  }
+}
+@container (max-width:365px) {
+  .fp-grid {
+    grid-template-columns: 1fr;
+  }
+  .fm-root .fp-grid button.fp-choice:not(.leaflet-control button) {
+    display: grid;
+    grid-template-columns: 38px 1fr;
+    gap: 2px 10px;
+  }
+  .fp-choice .fp-icon {
+    grid-row: 1/4;
+    margin: 0;
+  }
+  .fp-choice > span:last-child {
+    grid-column: 2;
+  }
+  .fm-root .fp-choice small {
+    margin: 0;
+  }
+}

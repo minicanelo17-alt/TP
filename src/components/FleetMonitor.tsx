@@ -8,6 +8,14 @@ import {
 } from "react";
 import dynamic from "next/dynamic";
 import {
+  Check,
+  ArrowRight,
+  Orbit,
+  Gauge,
+  Radar,
+  Navigation,
+  CodeXml,
+  Blocks,
   Satellite,
   RefreshCw,
   Radio,
@@ -17,12 +25,17 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import "./fleet-monitor.css";
+import { systems, systemName } from "@/lib/fleet-systems";
 const FleetMap = dynamic(() => import("./FleetMap"), {
   ssr: false,
   loading: () => <p>Загрузка карты…</p>,
 });
 type Role = "owner" | "carrier" | "customer";
 type Source = {
+  provider: string | null;
+  help_at: string | null;
+  help_note: string | null;
+  help_reply: string | null;
   carrier: string;
   company: string;
   connected: boolean;
@@ -92,6 +105,117 @@ const fresh = (s: string | null, now: number) =>
   !!s && now - Date.parse(s) < 90000;
 const vehicleName = (v: Vehicle) =>
   v.model + " · " + v.seats + " мест · " + v.id.slice(0, 6);
+function SetupHelp({
+  source,
+  act,
+  owner = false,
+}: {
+  source: Source;
+  act: Act;
+  owner?: boolean;
+}) {
+  const [note, setNote] = useState("");
+  const pending = !!source.help_at && !source.help_reply;
+  if (owner && !source.help_at) return null;
+  return (
+    <div className="fp-help">
+      {source.help_at && (
+        <>
+          <strong>
+            {pending ? "Заявка на подключение" : "Ответ по подключению"} ·{" "}
+            {stamp(source.help_at, true)} МСК
+          </strong>
+          <p>
+            {source.help_note || "Нужна помощь в настройке передачи координат."}
+          </p>
+          {source.help_reply && (
+            <p>
+              <b>TransPort</b> · {source.help_reply}
+            </p>
+          )}
+          {!owner && (
+            <button
+              type="button"
+              onClick={() =>
+                void act(
+                  {
+                    action: "withdraw",
+                    provider: source.provider,
+                    at: source.help_at,
+                  },
+                  "Заявка закрыта",
+                )
+              }
+            >
+              {pending ? "Отозвать заявку" : "Закрыть обращение"}
+            </button>
+          )}
+        </>
+      )}
+      {!source.blocked && (owner ? pending : !source.help_at) && (
+        <details open={owner}>
+          <summary>
+            {owner ? "Ответить перевозчику" : "Нужна помощь TransPort?"}
+          </summary>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (
+                await act(
+                  {
+                    action: owner ? "reply" : "help",
+                    carrier: source.carrier,
+                    provider: source.provider,
+                    at: source.help_at,
+                    note,
+                  },
+                  owner
+                    ? "Ответ сохранён в кабинете перевозчика"
+                    : "Заявка передана владельцу TransPort",
+                )
+              )
+                setNote("");
+            }}
+          >
+            <label>
+              {owner ? "Рекомендации для парка" : "Что нужно настроить?"}
+              <textarea
+                value={note}
+                maxLength={500}
+                required={owner}
+                placeholder={
+                  owner
+                    ? "Опишите следующий шаг"
+                    : "Укажите версию программы и что ответил поставщик"
+                }
+                onChange={(e) => setNote(e.target.value)}
+              />
+            </label>
+            <small>
+              Не указывайте пароли и ключи.{" "}
+              {owner
+                ? "Ответ будет виден в кабинете парка."
+                : "Владелец площадки увидит название системы и ваш вопрос. Ответ появится здесь."}
+            </small>
+            <button type="submit">
+              {owner ? "Отправить ответ" : "Запросить помощь"}
+            </button>
+          </form>
+        </details>
+      )}
+    </div>
+  );
+}
+const providerIcons = [
+  Satellite,
+  Radio,
+  Orbit,
+  Gauge,
+  Radar,
+  Navigation,
+  CodeXml,
+  Blocks,
+];
 function Connection({
   source,
   vehicles,
@@ -99,6 +223,7 @@ function Connection({
   act,
   hide,
   now,
+  reload,
 }: {
   source?: Source;
   vehicles: Vehicle[];
@@ -106,12 +231,23 @@ function Connection({
   act: Act;
   hide: () => void;
   now: number;
+  reload: () => Promise<void>;
 }) {
+  const [page, setPage] = useState<number | null>(null);
   const [copied, setCopied] = useState("");
+  const [checked, check] = useState(false);
+  const current = systems.find((s) => s.id === source?.provider);
+  const step = page ?? (source?.connected ? 2 : current ? 1 : 0);
+  const direct = current?.id === "traccar" || current?.id === "json";
   const url =
     typeof location === "undefined"
       ? ""
       : location.origin + "/api/fleet/positions";
+  const local = !url.startsWith("https://");
+  const idName =
+    current?.id === "traccar"
+      ? "uniqueId устройства"
+      : "ID в пакете (deviceId)";
   const copy = async (value: string) => {
     try {
       await navigator.clipboard.writeText(value);
@@ -120,22 +256,240 @@ function Connection({
       setCopied("Выделите текст и скопируйте вручную");
     }
   };
-  return (
-    <div className="fm-card">
-      <h3>
-        <Radio size={18} /> Подключение автопарка
-      </h3>
-      <p>
-        Настройте передачу из Traccar или другой системы с отправкой JSON по
-        HTTPS. Один ключ действует для всего вашего парка. Сохраните ID датчика
-        и нажмите «Смотреть ТС без заказа» под нужной машиной.
+  const go = (i: number) => {
+    setPage(i);
+    setCopied("");
+    check(false);
+  };
+  const online = vehicles.filter((v) => fresh(v.last_fix, now)).length;
+  const bound = vehicles.filter((v) => v.external_id).length;
+  const technical =
+    current?.id === "traccar"
+      ? [
+          "forward.type = json",
+          "forward.url = " + url,
+          "forward.header = Authorization: Bearer <ключ TransPort>",
+        ].join("\n")
+      : [
+          "POST " + url,
+          "Authorization: Bearer <ключ TransPort>",
+          "Content-Type: application/json",
+          "",
+          JSON.stringify(
+            {
+              deviceId: "BUS-01",
+              latitude: 55.75,
+              longitude: 37.61,
+              fixTime: "YYYY-MM-DDTHH:mm:ssZ",
+            },
+            null,
+            2,
+          ),
+        ].join("\n");
+  const letter = [
+    "Здравствуйте! Нужно подключить выбранные автобусы к TransPort. Система — " +
+      current?.name +
+      ".",
+    current?.question,
+    "Поддерживается ли HTTPS POST с заголовком Authorization: Bearer и полями deviceId, latitude, longitude, fixTime (UTC)? Какие условия и стоимость? Если формат недоступен, прошу прислать документацию и обезличенный пример.",
+    local ? "Адрес приёмника передам отдельно." : "Адрес приёмника " + url,
+  ].join("\n");
+  if (source?.blocked)
+    return (
+      <p role="alert" className="fm-warn">
+        Мониторинг приостановлен владельцем TransPort. Обратитесь в поддержку.
       </p>
-      {source?.blocked ? (
-        <p className="fm-warn">
-          Приём приостановлен владельцем. Обратитесь в поддержку.
-        </p>
-      ) : (
+    );
+  return (
+    <div className="fm-card fp">
+      <div className="fp-title">
+        <h3>
+          <Radio size={19} />{" "}
+          {step === 0
+            ? "Выберите систему мониторинга"
+            : current?.name || "Подключение автопарка"}
+        </h3>
+        <span className={online ? "fm-live" : "fp-badge"}>
+          {online
+            ? "На связи · " + online
+            : source?.connected
+              ? "Ключ выпущен · нет сигнала"
+              : source?.help_at && !source.help_reply
+                ? "Ждём ответа"
+                : "Настройка"}
+        </span>
+      </div>
+      <nav className="fp-steps" aria-label="Шаги подключения">
+        {["Система", "Передача данных", "Машины и сигнал"].map((s, i) => (
+          <button
+            key={s}
+            type="button"
+            disabled={
+              (i === 1 && !current) ||
+              (i === 2 && !current && !source?.connected)
+            }
+            aria-current={step === i ? "step" : undefined}
+            onClick={() => go(i)}
+          >
+            <span>
+              {(i === 0 && current) ||
+              (i === 1 && source?.connected) ||
+              (i === 2 && online > 0) ? (
+                <Check size={14} />
+              ) : (
+                i + 1
+              )}
+            </span>
+            {s}
+          </button>
+        ))}
+      </nav>
+      {step === 0 && (
         <>
+          <p>
+            Какую программу вы открываете, чтобы видеть автобусы на карте?
+            Выберите её, и мы покажем порядок подключения.
+          </p>
+          {source?.connected && current && (
+            <p className="fm-warn">
+              Для смены программы сначала отключите прежний источник на шаге
+              «Передача данных». Это остановит показы парка.
+            </p>
+          )}
+          <div className="fp-grid">
+            {systems.map((s, i) => {
+              const Icon = providerIcons[i];
+              const ready = s.id === "traccar" || s.id === "json";
+              return (
+                <button
+                  type="button"
+                  key={s.id}
+                  className="fp-choice"
+                  aria-pressed={s.id === current?.id}
+                  disabled={
+                    !!current && current.id !== s.id && source?.connected
+                  }
+                  onClick={async () => {
+                    if (s.id !== current?.id) {
+                      if (
+                        source?.help_at &&
+                        !confirm(
+                          "При смене системы текущее обращение закроется. Продолжить?",
+                        )
+                      )
+                        return;
+                      if (
+                        !(await act(
+                          { action: "setup", provider: s.id },
+                          "Система сохранена · " + s.name,
+                        ))
+                      )
+                        return;
+                    }
+                    go(1);
+                  }}
+                >
+                  <span className="fp-icon">
+                    <Icon size={21} />
+                  </span>
+                  <strong>{s.name}</strong>
+                  <small>{s.hint}</small>
+                  <span className={ready ? "fp-ready" : ""}>
+                    {ready ? "Самостоятельно" : "Через поставщика"}{" "}
+                    <ArrowRight size={13} />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <small>
+            Нет системы мониторинга? Назначайте машины и обновляйте статусы
+            рейсов вручную ниже.
+          </small>
+        </>
+      )}
+      {step === 1 && current && (
+        <>
+          <div className="fp-guide">
+            <div>
+              <b>
+                {direct
+                  ? "Настройка отправки"
+                  : "Сначала уточните способ передачи"}
+              </b>
+              <p>{current.task}</p>
+              {!direct && (
+                <>
+                  <p>
+                    Прямое подключение по логину пока недоступно. Для других
+                    протоколов нужен адаптер.
+                  </p>
+                  <details>
+                    <summary>Готовый запрос поставщику</summary>
+                    <code>{letter}</code>
+                    <button type="button" onClick={() => void copy(letter)}>
+                      <Copy size={14} />
+                      Скопировать запрос
+                    </button>
+                  </details>
+                </>
+              )}
+              {current.id === "gsystem" && (
+                <a
+                  href="https://www.glonassystem.ru/client/monitoring"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Открыть ГЛОНАССИСТЕМУ ↗
+                </a>
+              )}
+              {current.id === "traccar" && (
+                <a
+                  href="https://www.traccar.org/forward/"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Документация Traccar ↗
+                </a>
+              )}
+            </div>
+            <div>
+              <b>
+                {direct
+                  ? "Параметры подключения"
+                  : "Если оператор поддерживает HTTPS / JSON"}
+              </b>
+              <code>{url}</code>
+              <button type="button" onClick={() => void copy(url)}>
+                <Copy size={14} />
+                Адрес приёмника
+              </button>
+              {local && (
+                <small>
+                  Локальный адрес. Для внешнего источника откройте
+                  опубликованный сайт по HTTPS.
+                </small>
+              )}
+              <details open={direct}>
+                <summary>
+                  {current.id === "traccar"
+                    ? "Параметры Traccar"
+                    : "Формат пакета"}
+                </summary>
+                <code>{technical}</code>
+                <small>
+                  Подставьте ключ вместо текста в скобках. Отправляйте только
+                  разрешённые машины. Используйте фактическое время измерения.
+                  Данные старше 90 секунд пропускаются.
+                </small>
+              </details>
+            </div>
+          </div>
+          {source && <SetupHelp source={source} act={act} />}
+          <p>
+            Ключ TransPort вводится в настройках отправителя. Не сообщайте его в
+            чате или заявке.
+          </p>
           <div className="fm-row">
             <button
               type="button"
@@ -181,43 +535,65 @@ function Connection({
               </div>
             </div>
           )}
-          <details open={!source?.connected || !!token}>
-            <summary>Как настроить отправку координат</summary>
-            <p>
-              1. Настройте пересылку только разрешённых устройств на адрес ниже.
-              Для внешней передачи нужен опубликованный HTTPS-адрес. Локальный
-              адрес работает только на этом компьютере.
-            </p>
-            <code>{url}</code>
-            <button type="button" onClick={() => void copy(url)}>
-              Копировать адрес
+
+          <div className="fp-next">
+            <button type="button" onClick={() => go(0)}>
+              К выбору системы
             </button>
-            <p>
-              2. В Traccar укажите forward.type = json, forward.url = адрес
-              выше, forward.header = Authorization: Bearer ВАШ_КЛЮЧ. В поле
-              датчика укажите уникальный идентификатор устройства (uniqueId).
+            <button type="button" className="fm-main" onClick={() => go(2)}>
+              К машинам <ArrowRight size={15} />
+            </button>
+          </div>
+        </>
+      )}
+      {step === 2 && (
+        <>
+          {!current && (
+            <button type="button" onClick={() => go(0)}>
+              Указать систему для текущего подключения
+            </button>
+          )}
+          {!source?.connected && (
+            <p className="fm-warn">
+              Сначала можно сохранить ID. Для приёма сигнала выпустите ключ на
+              шаге «Передача данных».
             </p>
-            <p>
-              Другие системы могут отправлять POST с тем же заголовком,
-              Content-Type: application/json и свежим временем UTC. Пример
-              структуры
+          )}
+          {source?.help_at && <SetupHelp source={source} act={act} />}
+          <p>
+            {current?.id === "traccar"
+              ? "Скопируйте уникальный идентификатор из карточки устройства Traccar."
+              : "Введите ID, который поставщик передаёт в поле deviceId. Сохраните ведущие нули."}{" "}
+            Сверьте машину и сохраните привязку. Для карты выберите «Смотреть ТС
+            без заказа».
+          </p>
+          <div className="fm-row">
+            <button
+              type="button"
+              className="fm-main"
+              onClick={async () => {
+                await reload();
+                check(true);
+              }}
+            >
+              <RefreshCw size={14} />
+              Проверить сигнал
+            </button>
+            <b>
+              На связи {online} из {bound} привязанных
+            </b>
+          </div>
+          {checked && (
+            <p role="status">
+              {!bound
+                ? "Пока нет привязок. Сохраните ID машины."
+                : online === bound
+                  ? "Все привязанные машины передали свежие координаты."
+                  : !source?.connected
+                    ? "Ещё нет ключа приёма."
+                    : "Проверьте ID, адрес, ключ и время измерения у машин без сигнала. Приём обновляется каждые 15 секунд."}
             </p>
-            <code>
-              {JSON.stringify({
-                deviceId: "BUS-01",
-                latitude: 55.75,
-                longitude: 37.61,
-                fixTime: "ГГГГ-ММ-ДДTчч:мм:ссZ",
-              })}
-            </code>
-            <p>
-              3. Привяжите каждый датчик к машине ниже. Без включённого
-              просмотра и активного рейса хранится только время сигнала. Сверьте
-              ID и автобус у поставщика. Координаты появятся после начала показа
-              и нового пакета.
-            </p>
-          </details>
-          {copied && <small role="status">{copied}</small>}
+          )}
           <h3>
             <BusFront size={18} /> Машины и датчики
           </h3>
@@ -256,7 +632,7 @@ function Connection({
                 </small>
               </div>
               <label>
-                ID датчика
+                {idName}
                 <input
                   name="external"
                   defaultValue={v.external_id || ""}
@@ -342,10 +718,10 @@ function Connection({
           ))}
         </>
       )}
+      {copied && <small role="status">{copied}</small>}
     </div>
   );
 }
-
 function Assign({
   orders,
   vehicles,
@@ -736,6 +1112,7 @@ export default function FleetMonitor({
           )}
           {carrier && (
             <Connection
+              reload={load}
               source={sources[0]}
               vehicles={data.vehicles || []}
               token={token}
@@ -907,7 +1284,8 @@ export default function FleetMonitor({
           {owner && (
             <div className="fm-card">
               <h3>
-                <Radio size={18} /> Источники данных
+                <Radio size={18} /> Источники данных · Заявок без ответа{" "}
+                {sources.filter((s) => s.help_at && !s.help_reply).length}
               </h3>
               <p>
                 Владелец видит состояние связи без точных координат. Блокировка
@@ -916,7 +1294,10 @@ export default function FleetMonitor({
               {sources.map((s) => (
                 <div key={s.carrier} className="fm-line">
                   <div>
-                    <b>{s.company}</b>
+                    <b>
+                      {s.company} · {systemName(s.provider)}
+                    </b>
+                    <SetupHelp source={s} act={act} owner />
                     <small>
                       {s.blocked
                         ? "Заблокирован"
