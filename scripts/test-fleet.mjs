@@ -208,6 +208,7 @@ try {
     order,
     vehicle: v,
     authorized: true,
+    plate: "а123вс178",
     pickup: "Выход 3",
     hours: 1,
   };
@@ -243,6 +244,14 @@ try {
       (x) => "lat" in x || "lon" in x || "pickup" in x,
     ),
   );
+  const dispatched = async () =>
+    (await owner()).runs.find((x) => x.id === run).position;
+  assert.equal(await dispatched(), null);
+  assert.equal((await customerRead()).runs[0].plate, "А123ВС178");
+  await car({ action: "dispatch", run, enabled: true });
+  assert.equal((await dispatched()).lat, 55.75);
+  await car({ action: "dispatch", run, enabled: false });
+  assert.equal(await dispatched(), null);
   await car({ action: "stage", run, stage: "Задержка", minutes: 12 });
   assert.equal((await customerRead()).runs[0].stage, "Задержка");
   await car({ ...start, run, vehicle: v2 });
@@ -267,18 +276,121 @@ try {
     [ids[1]],
   );
   assert.ok((await car()).runs.every((x) => x.ended));
+  const api = "/api/operations",
+    board = "/api/carrier/tenders";
+  const card = -Math.floor(Math.random() * 9999999 + 10);
+  await db.query(
+    "insert into carrier_profiles(user_id,company_name,inn,license_number,phone,status) values ($1,'Тест','0','0','0','approved') on conflict(user_id) do update set status='approved'",
+    [carrier],
+  );
+  await db.query("insert into catalog_entries(id,data) values ($1,$2)", [
+    card,
+    { ownerUserId: carrier, name: "Тест", id: card },
+  ]);
+  const invite = {
+    action: "invite",
+    invited: [card],
+    organization: "Тест",
+    origin: "Тестгород",
+    destination: "Тестово",
+    contactName: "Тест",
+    phone: "0",
+    date: new Date(Date.now() + 86400000 * 2).toISOString().slice(0, 10),
+    time: "15:00",
+    passengers: 18,
+    pdConsent: true,
+    policyConsent: true,
+    publicationConsent: true,
+  };
+  await request(api, u.cookie, { ...invite, invited: [] }, 400);
+  await request(api, p.cookie, invite, 403);
+  const { id } = await request(api, u.cookie, invite, 201);
+  const row = (await request(board, p.cookie)).tenders.find((t) => t.id === id);
+  assert.ok(row.privateTender && !row.invited);
+  assert.ok(
+    !(await request(board, other.cookie)).tenders.some((t) => t.id === id),
+  );
+  const offer = {
+    tenderId: id,
+    price: 40000,
+    vehicleProposed: "Тест 1",
+    comment: "Цена",
+  };
+  await request(board, other.cookie, offer, 409);
+  await request(board, p.cookie, offer);
+  const win = (await request(api, u.cookie)).bids.find((x) => x.id === id)
+    .offers[0];
+  const award = {
+    action: "award",
+    id,
+    offer: win.id,
+    price: win.price,
+    vehicle: win.vehicle,
+    comment: win.comment,
+  };
+  await request(api, foreign.cookie, award, 409);
+  await request(api, u.cookie, { ...award, price: 20000 }, 409);
+  const result = await request(api, u.cookie, award);
+  ids.push(result.order);
+  await request(api, u.cookie, award, 409);
+  await request(board, p.cookie, offer, 409);
+  const file = (
+    await db.query(
+      "insert into order_attachments(order_id,uploader_role,file_name,mime_type,size_bytes,data) values($1,'carrier','tp.pdf','application/pdf',1,'x') returning id",
+      [result.order],
+    )
+  ).rows[0].id;
+  const review = { action: "review", id: file, decision: "approved" };
+  await request(api, p.cookie, review, 409);
+  await request(api, foreign.cookie, review, 409);
+  await request(api, u.cookie, review);
+  await request(api, u.cookie, review, 409);
+  const doc = api + "?mode=docs&order=" + result.order;
+  assert.equal((await request(doc, p.cookie)).rows[0].decision, "approved");
+  assert.equal((await request(doc, foreign.cookie)).rows.length, 0);
+  const priceUrl = api + "?mode=prices";
+  const extra = (await request("/api/auth/me", other.cookie)).user.id;
+  const extraAccount = await account("carrier", 5);
+  const third = (await request("/api/auth/me", extraAccount.cookie)).user.id;
+  for (let i = 0; i < 3; i++) {
+    const tid = (
+      await db.query(
+        "insert into route_tenders(customer_user_id,origin,destination,trip_date,passengers,contact_name,phone) values($1,'Тестгород','Тестово','2030-01-02',18,'X','0') returning id",
+        [customer],
+      )
+    ).rows[0].id;
+    for (const uid of [carrier, extra, third])
+      await db.query(
+        "insert into tender_offers(tender_id,carrier_user_id,carrier_name,vehicle_proposed,price) values($1,$2,'X','Y',$3)",
+        [tid, uid, (i + 1) * 1000],
+      );
+  }
+  const sample = (await request(priceUrl, admin)).rows.find(
+    (r) => r.a === "тестгород",
+  );
+  assert.equal(sample.n, 9);
+  assert.equal(sample.median, 2000);
   console.log(
     "OK",
     checks,
     "requests: access, devices, signals, replacement, alerts, cancellation, revocation, expiry",
   );
 } finally {
+  const fixture = "SELECT id FROM users WHERE email=$1";
+  await db.query(
+    "delete from route_tenders where customer_user_id in (" + fixture + ")",
+    [tag + "3@example.test"],
+  );
+  await db.query(
+    "delete from catalog_entries where data->>'ownerUserId' in (SELECT id::text FROM users WHERE email=$1)",
+    [tag + "1@example.test"],
+  );
   await db.query("delete from carrier_orders where id=any($1::int[])", [ids]);
   await db.query("delete from user_consents where email=any($1::text[])", [
-    [1, 2, 3, 4].map((i) => tag + i + "@example.test"),
+    [1, 2, 3, 4, 5].map((i) => tag + i + "@example.test"),
   ]);
   await db.query("delete from users where email=any($1::text[])", [
-    [1, 2, 3, 4].map((i) => tag + i + "@example.test"),
+    [1, 2, 3, 4, 5].map((i) => tag + i + "@example.test"),
   ]);
   await db.end();
 }

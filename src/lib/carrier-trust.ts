@@ -40,7 +40,7 @@ export async function carrierTrust(inputs: Input[]) {
     db.select({ userId: carrierProfiles.userId, status: carrierProfiles.status }).from(carrierProfiles).where(inArray(carrierProfiles.userId, ids)),
     db.select({ id: users.id, createdAt: users.createdAt }).from(users).where(inArray(users.id, ids)),
     db.select({ id: carrierOrders.id, carrierUserId: carrierOrders.carrierUserId, status: carrierOrders.status, createdAt: carrierOrders.createdAt,
-      customerIssueAt: carrierOrders.customerIssueAt }).from(carrierOrders).where(inArray(carrierOrders.carrierUserId, ids)),
+      customerUserId: carrierOrders.customerUserId, completedAt: carrierOrders.completedAt, customerIssueAt: carrierOrders.customerIssueAt }).from(carrierOrders).where(inArray(carrierOrders.carrierUserId, ids)),
   ]);
   const orderIds = orders.map((o) => o.id);
   const replies = orderIds.length
@@ -71,7 +71,11 @@ export async function carrierTrust(inputs: Input[]) {
     if (responseMinutes !== null) score += responseMinutes <= 60 ? 5 : responseMinutes <= 240 ? 3 : 0;
     score -= Math.min(30, openClaims * 10);
     const value = Math.max(0, Math.min(100, Math.round(score)));
+    const customers = new Map<string,number>();
+    for(const o of own) if(o.status==="completed" && o.customerUserId) customers.set(o.customerUserId,(customers.get(o.customerUserId)??0)+1);
     result.set(uid, {
+      recentTrips:own.filter(o=>o.status==="completed" && o.completedAt && o.completedAt.getTime()>Date.now()-90*86400000).length,
+      repeatClients:[...customers.values()].filter(n=>n>=2).length,
       score: value,
       level: value >= 85 ? "top" : value >= 70 ? "high" : value >= 50 ? "good" : "new",
       verifiedDocs, memberSince: since?.toISOString() ?? null, completedTrips, declineRate, responseMinutes, openClaims,

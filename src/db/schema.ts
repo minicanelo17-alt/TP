@@ -179,6 +179,8 @@ export const orderAttachments = pgTable("order_attachments", {
 }, (table) => [index("order_attachments_order_idx").on(table.orderId, table.createdAt)]);
 
 export const routeTenders = pgTable("route_tenders", {
+  invited: uuid("invited").array(),
+  awardOrder: integer("award_order").references(()=>carrierOrders.id,{onDelete:"set null"}),
   id: serial("id").primaryKey(),
   customerUserId: uuid("customer_user_id").references(() => users.id, { onDelete: "set null" }),
   origin: text("origin").notNull(),

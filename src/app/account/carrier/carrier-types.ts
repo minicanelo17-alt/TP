@@ -118,6 +118,7 @@ export type CarrierOrderItem = {
 };
 
 export type TenderItem = {
+  privateTender: boolean;
   id: number;
   origin: string;
   destination: string;

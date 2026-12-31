@@ -51,6 +51,8 @@ export type CarrierTrust = {
   level: "new" | "good" | "high" | "top";
   verifiedDocs: boolean;      // INN and licence checked by TransPort staff
   memberSince: string | null; // ISO date of first publication / registration
+  recentTrips?: number;
+  repeatClients?: number;
   completedTrips: number;     // trips confirmed by customers
   declineRate: number | null; // % of deals declined by the carrier (null = not enough data)
   responseMinutes: number | null; // median time to the first reply in a deal

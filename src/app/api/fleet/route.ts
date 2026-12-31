@@ -68,14 +68,14 @@ export async function GET(req: Request) {
       ? "r.carrier=$1 AND o.carrier_user_id=$1"
       : "o.customer_user_id=$1 AND o.id=$2 AND o.carrier_user_id=r.carrier";
   const fields = owner
-    ? "o.carrier_name,r.carrier"
-    : `r.pickup,r.vehicle, o.origin,o.destination,
+    ? `o.carrier_name,r.carrier,CASE WHEN r.dispatch AND r.ended IS NULL AND r.fix>now()-interval '90 seconds' THEN jsonb_build_object('lat',r.lat,'lon',r.lon) END AS position`
+    : `r.pickup,r.vehicle,r.plate,v.year,v.seats,o.passengers, o.origin,o.destination,
  CASE WHEN r.ended IS NULL AND r.fix>now()-interval '90 seconds' THEN r.lat END AS lat,
  CASE WHEN r.ended IS NULL AND r.fix>now()-interval '90 seconds' THEN r.lon END AS lon`;
   response.runs = (
     await pool.query(
-      `SELECT r.id,r.order_id,r.model,r.started,r.expires,r.ended,r.stage,r.eta,r.fix,r.events,${fields}
- FROM fleet_runs r JOIN carrier_orders o ON o.id=r.order_id
+      `SELECT r.id,r.order_id,r.model,r.started,r.expires,r.ended,r.stage,r.eta,r.fix,r.events,r.dispatch,o.trip_date,o.trip_time,${fields}
+ FROM fleet_runs r JOIN carrier_orders o ON o.id=r.order_id LEFT JOIN carrier_vehicles v ON v.id=r.vehicle AND v.user_id=r.carrier
  WHERE ${scope} AND ((r.ended IS NULL AND ${active} AND r.expires>now()) OR r.ended>now()-interval '30 days')
  ORDER BY r.ended DESC NULLS FIRST,r.started DESC`,
       owner ? [] : carrier ? [a.id] : [a.id, order],
@@ -289,6 +289,8 @@ export async function POST(req: Request) {
         b.pickup.length > 150
       )
         fail("Укажите место встречи и срок показа");
+      const plate=typeof b.plate==="string"?b.plate.toUpperCase().replace(/[\s-]/g,""):"";
+      if(plate && !/^[А-ЯA-Z0-9]{5,12}$/.test(plate)) fail("Проверьте госномер");
       if (run) {
         if (
           !Number.isInteger(run) ||
@@ -303,9 +305,11 @@ export async function POST(req: Request) {
         await close("Автобус заменён", run);
       }
       await c.query(
-        `INSERT INTO fleet_runs(carrier,vehicle,model,order_id,expires,pickup) VALUES ($1,$2,$3,$4,now()+$5::int*interval '1 hour',$6)`,
-        [carrier, vehicle, v.model, order, b.hours, b.pickup.trim()],
+        `INSERT INTO fleet_runs(carrier,vehicle,model,order_id,expires,pickup,dispatch,plate) VALUES ($1,$2,$3,$4,now()+$5::int*interval '1 hour',$6,$7,$8)`,
+        [carrier, vehicle, v.model, order, b.hours, b.pickup.trim(),b.dispatch===true,plate||null],
       );
+    } else if(action==="dispatch" && Number.isInteger(run) && typeof b.enabled==="boolean"){
+      if(!(await c.query("UPDATE fleet_runs SET dispatch=$3 WHERE id=$1 AND carrier=$2 AND ended IS NULL",[run,carrier,b.enabled])).rowCount) fail("Рейс завершён");
     } else if (action === "stop" && Number.isInteger(run)) {
       await close(owner ? "Остановлено владельцем" : "Показ завершён", run);
     } else if (action === "stage" && Number.isInteger(run)) {

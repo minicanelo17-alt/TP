@@ -1,0 +1,128 @@
+.tp-tool {
+  margin: 12px 0;
+  border-radius: 16px;
+  background: #f4f8f5;
+  color: #143b31;
+  border: 1px solid #cee1d6;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  text-align: left;
+}
+.tp-tool .tp-launch {
+  border: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: #103f33;
+  background: transparent;
+  padding: 16px 18px;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.tp-launch span {
+  flex: 1;
+}
+.tp-launch svg:first-child {
+  background: #d7f5ce;
+  border-radius: 12px;
+  padding: 9px;
+  width: 42px;
+  height: 42px;
+}
+.tp-launch[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.tp-tool small {
+  display: block;
+  color: #48695e;
+  font-size: 13px;
+  margin-top: 3px;
+}
+.tp-tool .tp-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 16px;
+  border-top: 1px solid #d4e3da;
+}
+.tp-tool .tp-content :is(p, label, h3) {
+  color: #214f40;
+  margin: 3px 0;
+}
+.tp-tool .tp-content a {
+  color: #08634e;
+  text-decoration: underline;
+}
+.tp-tool .tp-content button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 13px;
+  background: #105540;
+  color: white;
+  border: none;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.tp-tool .tp-content button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.tp-tool .tp-content select, .tp-tool .tp-content input:not([type="checkbox"]) {
+  color: #102e25;
+  border: 1px solid #bed7ca;
+  background: white;
+  border-radius: 9px;
+  padding: 10px;
+  width: 100%;
+  min-width: 0;
+  display: block;
+  margin-top: 5px;
+  font: inherit;
+  color-scheme: light;
+}
+.tp-tool .tp-content input[type="checkbox"] {
+  accent-color: #116449;
+  width: 16px;
+  height: 16px;
+  vertical-align: middle;
+}
+.tp-record,
+.tp-companies {
+  padding: 12px;
+  border: 1px solid #d3e4da;
+  border-radius: 12px;
+  background: #fff;
+  margin: 5px 0;
+}
+.tp-companies {
+  overflow: auto;
+  max-height: 210px;
+}
+.tp-tool .tp-content form,
+.tp-companies {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.tp-line {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.tp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: 10px;
+}
+.tp-tool strong {
+  color: #08634e;
+}

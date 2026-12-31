@@ -1,3 +1,4 @@
+import {availableTo} from "@/lib/tender-access";
 import { and, count, desc, eq } from "drizzle-orm";
 import { db, pool } from "@/db";
 import { carrierOrders, carrierPayments, carrierProfiles, carrierVehicles, routeTenders } from "@/db/schema";
@@ -76,7 +77,7 @@ export async function GET() {
     getPlatformSettings(),
     getPromoAvailability(),
     db.select({ count: count() }).from(carrierOrders).where(eq(carrierOrders.carrierUserId, user.id)),
-    db.select({ count: count() }).from(routeTenders).where(eq(routeTenders.status, "open")),
+    db.select({ count: count() }).from(routeTenders).where(availableTo(user.id)),
   ]);
   const priceRub = Math.round(settings.subscriptionPriceKopecks / 100);
   const [planMap, catalog] = await Promise.all([activePlans([user.id]).catch(() => new Map()), getCatalog().catch(() => [])]);

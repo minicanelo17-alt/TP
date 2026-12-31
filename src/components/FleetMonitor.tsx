@@ -64,6 +64,14 @@ type Order = {
   linked: boolean;
 };
 type Run = {
+  position?: { lat: number; lon: number } | null;
+  dispatch: boolean;
+  trip_date: string;
+  trip_time: string;
+  plate?: string;
+  seats?: number;
+  year?: number;
+  passengers: number;
   id: number;
   order_id: number;
   model: string;
@@ -755,6 +763,8 @@ function Assign({
           vehicle: data.get("vehicle"),
           hours: Number(data.get("hours")),
           pickup: data.get("pickup"),
+          dispatch: data.has("dispatch"),
+          plate: data.get("plate"),
           authorized: data.get("ok") === "on",
           run: replace?.id,
         },
@@ -823,6 +833,15 @@ function Assign({
         Начало — за час до подачи или в течение суток после неё по Москве. Без
         датчика доступны только ручные статусы.
       </small>
+      <label className="fm-check">
+        <input type="checkbox" name="dispatch" />
+        Разрешаю владельцу TransPort видеть координаты этого рейса до конца
+        показа.
+      </label>
+      <label>
+        Госномер для сверки при посадке
+        <input name="plate" placeholder="А123ВС178" maxLength={15} />
+      </label>
       <label className="fm-check">
         <input required type="checkbox" name="ok" />
         Проверил машину и право передавать её местоположение заказчику на время
@@ -995,11 +1014,13 @@ export default function FleetMonitor({
   );
   const sources = data?.sources || [];
   const online = active.filter((r) => fresh(r.fix, now));
-  const points = online.flatMap((r) =>
-    typeof r.lat === "number" && typeof r.lon === "number"
-      ? [{ ...r, lat: r.lat, lon: r.lon }]
-      : [],
-  );
+  const points = online
+    .map((r) => ({ ...r, ...r.position }))
+    .flatMap((r) =>
+      typeof r.lat === "number" && typeof r.lon === "number"
+        ? [{ ...r, lat: r.lat, lon: r.lon }]
+        : [],
+    );
   const privateFleet = carrier
     ? (data?.vehicles || []).filter(
         (v) => v.view_until && Date.parse(v.view_until) > now,
@@ -1021,7 +1042,33 @@ export default function FleetMonitor({
         ]
       : [],
   );
-  const markers = [...points, ...privatePoints];
+  const [focus, setFocus] = useState(0);
+  const warnings = active.flatMap((r) => {
+    const plan = Date.parse(
+      r.trip_date + "T" + r.trip_time.slice(0, 5) + ":00+03:00",
+    );
+    const message =
+      r.stage === "Задержка"
+        ? "Диспетчер сообщил о задержке"
+        : r.stage !== "Подача"
+          ? ""
+          : now > plan + 60000
+            ? "Подача не подтверждена · прошло " +
+              Math.floor((now - plan) / 60000) +
+              " мин"
+            : r.eta && Date.parse(r.eta) > plan + 60000
+              ? "Ожидается опоздание на " +
+                Math.ceil((Date.parse(r.eta) - plan) / 60000) +
+                " мин"
+              : "";
+    return message
+      ? [{ id: r.id, text: num(r.order_id) + " · " + message }]
+      : [];
+  });
+  const allMarkers = [...points, ...privatePoints];
+  const markers = points.some((p) => p.id === focus)
+    ? points.filter((p) => p.id === focus)
+    : allMarkers;
   const blocked = carrier && sources[0]?.blocked;
   const status = (r: Run) =>
     fresh(r.fix, now) ? "На связи" : r.fix ? "Сигнал устарел" : "Без координат";
@@ -1092,6 +1139,13 @@ export default function FleetMonitor({
               ))}
             </div>
           )}
+          {warnings.length > 0 && (
+            <div className="fm-note" role="alert">
+              {warnings.map((w) => (
+                <div key={w.id}>{w.text}</div>
+              ))}
+            </div>
+          )}
           {msg && (
             <div role="status" className="fm-note">
               {msg}
@@ -1145,6 +1199,32 @@ export default function FleetMonitor({
                     : "Ожидаем свежие координаты"}
                 </small>
               ))}
+            </div>
+          )}
+          {!client && (
+            <div className="fm-row">
+              <b>
+                Диспетчерская карта · {points.length} из {active.length} рейсов
+              </b>
+              {points.length > 0 && (
+                <select
+                  aria-label="Рейс на карте"
+                  value={points.some((p) => p.id === focus) ? focus : 0}
+                  onChange={(e) => setFocus(Number(e.target.value))}
+                >
+                  <option value={0}>Все доступные машины</option>
+                  {points.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {num(p.order_id)} · {p.model}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <small>
+                {owner
+                  ? "Только с разрешения перевозчика и свежим сигналом."
+                  : "На карте видны рейсы со свежим сигналом и машины личного просмотра."}
+              </small>
             </div>
           )}
           {markers.length > 0 &&
@@ -1206,6 +1286,51 @@ export default function FleetMonitor({
                   {status(r)}
                 </span>
               </div>
+              <small>
+                Подача · {r.trip_date} в {r.trip_time} МСК
+              </small>
+              {carrier && (
+                <label className="fm-check">
+                  <input
+                    type="checkbox"
+                    checked={r.dispatch}
+                    disabled={busy}
+                    onChange={(e) =>
+                      void act(
+                        {
+                          action: "dispatch",
+                          run: r.id,
+                          enabled: e.target.checked,
+                        },
+                        "Доступ к карте обновлён",
+                      )
+                    }
+                  />
+                  Показывать координаты владельцу TransPort
+                </label>
+              )}
+              {!owner && (
+                <details>
+                  <summary>
+                    Сверить автобус · {r.plate || "номер не указан"}
+                  </summary>
+                  <p>
+                    {r.model} · {r.year || "год не указан"} · мест{" "}
+                    {r.seats ?? "—"} · пассажиров {r.passengers}
+                  </p>
+                  <b>
+                    {!r.seats
+                      ? "Нет данных о вместимости"
+                      : r.seats >= r.passengers
+                        ? "Мест достаточно"
+                        : "Недостаточно мест"}
+                  </b>
+                  <p>
+                    Данные перевозчика. Сверьте номер и модель при посадке.
+                    Проверка по госреестрам не выполняется.
+                  </p>
+                </details>
+              )}
               {owner ? (
                 <p>{r.carrier_name}</p>
               ) : (

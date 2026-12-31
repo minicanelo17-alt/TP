@@ -1,6 +1,7 @@
-import { desc, eq, inArray } from "drizzle-orm";
+import {availableTo} from "@/lib/tender-access";
+import { sql,and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { carrierProfiles, routeTenders, tenderOffers } from "@/db/schema";
+import { carrierOrders,carrierProfiles, routeTenders, tenderOffers } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -17,19 +18,20 @@ export async function GET() {
   if (!user) return json({ error: "Войдите как перевозчик." }, 403);
   try {
     const tenders = await db.select().from(routeTenders)
-      .where(eq(routeTenders.status, "open"))
-      .orderBy(desc(routeTenders.createdAt))
-      .limit(100);
+      .where(availableTo(user.id))
+      .orderBy(sql`${routeTenders.invited} IS NULL`,desc(routeTenders.createdAt))
+      .limit(500);
+    const trips=await db.select({id:carrierOrders.id,origin:carrierOrders.origin,destination:carrierOrders.destination,tripDate:carrierOrders.tripDate,tripTime:carrierOrders.tripTime}).from(carrierOrders).where(and(eq(carrierOrders.carrierUserId,user.id),inArray(carrierOrders.status,["approved","paid"]))).orderBy(desc(carrierOrders.tripDate)).limit(100);
     const tenderIds = tenders.map((t) => t.id);
     const offers = tenderIds.length
       ? await db.select().from(tenderOffers).where(inArray(tenderOffers.tenderId, tenderIds))
       : [];
     return json({
-      tenders: tenders.map((t) => {
+      trips,tenders: tenders.map((t) => {
         const list = offers.filter((o) => o.tenderId === t.id);
         const myOffer = list.find((o) => o.carrierUserId === user.id) || null;
         return {
-          ...t,
+          ...t, invited:undefined, privateTender:!!t.invited,
           createdAt: t.createdAt.toISOString(),
           offersCount: list.length,
           myOffer: myOffer
@@ -63,13 +65,15 @@ export async function POST(request: Request) {
   if (vehicleProposed.length < 2) return json({ error: "Укажите транспорт, который вы предлагаете." }, 400);
 
   try {
-    const [tender] = await db.select().from(routeTenders).where(eq(routeTenders.id, tenderId)).limit(1);
+    return await db.transaction(async tx=>{
+    const [tender] = await tx.select().from(routeTenders).where(and(eq(routeTenders.id, tenderId),availableTo(user.id))).limit(1).for("update");
     if (!tender || tender.status !== "open") return json({ error: "Эта заявка уже закрыта." }, 409);
 
     const [profile] = await db.select().from(carrierProfiles).where(eq(carrierProfiles.userId, user.id)).limit(1);
     if (!profile) return json({ error: "Сначала заполните анкету вашей компании." }, 400);
 
-    await db.insert(tenderOffers).values({
+    if(tender.invited && (profile.status!=="approved" || (tender.isChildrenTrip && !profile.childrenAllowed))) return json({error:"Проверьте допуск компании."},403);
+    await tx.insert(tenderOffers).values({
       tenderId,
       carrierUserId: user.id,
       carrierName: profile.companyName,
@@ -88,6 +92,7 @@ export async function POST(request: Request) {
       },
     });
     return json({ ok: true });
+    });
   } catch {
     return json({ error: "Не удалось отправить предложение." }, 500);
   }

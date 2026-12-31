@@ -279,6 +279,8 @@ export default function CarrierDialog({
                   <li className={c.trust.verifiedDocs ? "ok" : ""}>{c.trust.verifiedDocs ? "Документы проверены TransPort" : "Документы на проверке"}</li>
                   {c.trust.memberSince && <li>На TransPort с {["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"][new Date(c.trust.memberSince).getMonth()]} {new Date(c.trust.memberSince).getFullYear()} г.</li>}
                   <li className={c.trust.completedTrips ? "ok" : ""}>Подтверждённых поездок: {c.trust.completedTrips}</li>
+                  {c.trust.recentTrips!==undefined && <li>За 90 дней подтверждено поездок · {c.trust.recentTrips}</li>}
+                  {c.trust.repeatClients!==undefined && <li>Заказчиков с повторными поездками · {c.trust.repeatClients}</li>}
                   {c.trust.responseMinutes !== null && <li>Отвечает обычно за {c.trust.responseMinutes < 60 ? `${c.trust.responseMinutes} мин` : `${Math.round(c.trust.responseMinutes / 60)} ч`}</li>}
                   {c.trust.declineRate !== null && <li className={c.trust.declineRate <= 10 ? "ok" : "warn"}>Отказов от заявок: {c.trust.declineRate}%</li>}
                   <li className={c.trust.openClaims ? "warn" : "ok"}>{c.trust.openClaims ? `Открытых жалоб: ${c.trust.openClaims}` : "Нет открытых жалоб"}</li>

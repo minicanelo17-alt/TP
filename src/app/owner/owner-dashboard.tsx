@@ -1,4 +1,5 @@
 "use client";
+import {Prices} from "@/components/Operations";
 
 import FleetMonitor from "@/components/FleetMonitor";
 
@@ -141,7 +142,7 @@ export default function OwnerDashboard() {
         <nav className="owner-tabs" aria-label="Разделы кабинета владельца"><a href="#owner-analytics">Аналитика и онлайн</a><a href="#owner-monitoring">ГЛОНАСС</a><a href="#owner-deals">Сделки и поездки</a><a href="#owner-pricing">Подписка и акция</a><a href="#owner-subscriptions">Подписки перевозчиков</a><a href="#owner-catalog">Перевозчики</a><a href="#owner-reviews">Отзывы</a><a href="#owner-applications">Анкеты перевозчиков</a><a href="#owner-support">Обращения с сайта</a><a href="#owner-tools">Реклама, бухгалтерия, шапка, реквизиты</a></nav>
         {analytics && <RealAnalytics data={analytics} refresh={() => { void load().catch(() => setError("Не удалось обновить аналитику.")); }} />}
         <FleetMonitor role="owner" />
-        <OwnerDeals />
+        <Prices/><OwnerDeals />
         {pricing && <div id="owner-pricing" className="owner-card owner-pricing"><h2>Подписка и акция для первых компаний</h2><p>Цена применяется только к новым платежам. Уже созданные счета сохраняют прежнюю сумму.</p><form onSubmit={savePricing} className="op-form">
           <div className="op-group-title">Тарифы перевозчиков, ₽ в месяц</div>
           <div className="op-fields">

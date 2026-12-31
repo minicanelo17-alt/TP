@@ -1,4 +1,5 @@
 "use client";
+import {Documents,Prices} from "@/components/Operations";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
@@ -409,6 +410,9 @@ export function TendersTab({
   onCountChange: (count: number) => void;
   onNotify: (message: string, isError?: boolean) => void;
 }) {
+  type Leg=Pick<TenderItem,"id"|"origin"|"destination"|"tripDate"|"tripTime">;
+  const [openedAt]=useState(Date.now);
+  const [legs,setLegs]=useState<Leg[]>([]);
   const [tenders, setTenders] = useState<TenderItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [onlyMyCities, setOnlyMyCities] = useState(false);
@@ -434,7 +438,8 @@ export function TendersTab({
   const load = useCallback(async () => {
     const response = await fetch("/api/carrier/tenders", { cache: "no-store" });
     if (!response.ok) throw new Error("Не удалось загрузить биржу заказов.");
-    const payload = await response.json() as { tenders: TenderItem[] };
+    const payload = await response.json() as { tenders: TenderItem[];trips:Leg[] };
+    setLegs(payload.trips);
     setTenders(payload.tenders);
     onCountChange(payload.tenders.length);
   }, [onCountChange]);
@@ -449,13 +454,19 @@ export function TendersTab({
     (data.profile?.cities || []).map((c) => normalizeCityKey(c)).filter(Boolean),
   );
 
+  const [from,setFrom]=useState(""),[to,setTo]=useState(""),[after,setAfter]=useState(""),[seats,setSeats]=useState(""),[privateOnly,setPrivate]=useState(false);
+  const reverse=(t:Leg)=>{
+    setFrom(normalizeCityKey(t.destination));setTo(normalizeCityKey(t.origin));
+    setAfter(t.tripDate?t.tripDate+"T"+t.tripTime.slice(0,5):"");setOnlyMyCities(false);setPrivate(false);
+  };
+  const matches=tenders.filter(t=>(!privateOnly||t.privateTender)&&(!from||normalizeCityKey(t.origin)===normalizeCityKey(from))&&(!to||normalizeCityKey(t.destination)===normalizeCityKey(to))&&(!after||(!!t.tripDate&&t.tripDate+"T"+t.tripTime>=after&&Date.parse(t.tripDate+"T"+t.tripTime.slice(0,5)+":00+03:00")>openedAt))&&(!seats||t.passengers<=Number(seats)));
   const visibleTenders = onlyMyCities && myCitiesSet.size > 0
-    ? tenders.filter((t) => {
+    ? matches.filter((t) => {
         const o = normalizeCityKey(t.origin);
         const d = normalizeCityKey(t.destination);
         return myCitiesSet.has(o) || myCitiesSet.has(d);
       })
-    : tenders;
+    : matches;
 
   const startOffer = (t: TenderItem) => {
     const firstVehicle = data.vehicles[0];
@@ -496,6 +507,19 @@ export function TendersTab({
 
   return (
     <div className="carrier-tab-stack">
+      <Prices/>
+      <div className="tp-tool"><div className="tp-content">
+      <div className="tp-line"><b>Обратный рейс</b><button type="button" onClick={()=>{setFrom("");setTo("");setSeats("");setAfter("");setPrivate(false);setOnlyMyCities(false)}}>Сбросить</button></div>
+      <p>Укажите, где и когда освободится автобус. «Найти обратный» меняет города местами. Уточните время освобождения после высадки. Поиск по 500 последним заявкам с приоритетом приглашений.</p>
+      <div className="tp-grid">
+      {legs.length>0 && <label>Из своего заказа<select value="" onChange={e=>{const trip=legs.find(l=>l.id===Number(e.target.value));if(trip)reverse(trip)}}><option value="">Заполнить маршрут</option>{legs.map(l=><option key={l.id} value={l.id}>№{l.id} · {l.tripDate} · {l.origin} → {l.destination}</option>)}</select></label>}
+      <label>Город высадки<input value={from} onChange={e=>setFrom(e.target.value)}/></label>
+      <label>Куда возвращаетесь<input value={to} onChange={e=>setTo(e.target.value)}/></label>
+      <label>Свободен с (МСК)<input type="datetime-local" value={after} onChange={e=>setAfter(e.target.value)}/></label>
+      <label>Мест<input type="number" min={1} value={seats} onChange={e=>setSeats(e.target.value)}/></label></div>
+      <label><input type="checkbox" checked={privateOnly} onChange={e=>setPrivate(e.target.checked)}/> Только закрытые приглашения · {tenders.filter(t=>t.privateTender).length}</label>
+      <b>Подходящих заявок · {visibleTenders.length}</b>
+      </div></div>
       <div className={`tender-alerts${alertsIncluded ? "" : " is-locked"}`}>
         <label className="op-switch">
           <input type="checkbox" checked={alerts && alertsIncluded} disabled={!alertsIncluded} onChange={(e) => void toggleAlerts(e.target.checked)} />
@@ -539,10 +563,11 @@ export function TendersTab({
             <article className="carrier-tender-card" key={t.id}>
               <div className="carrier-tender-head">
                 <div>
-                  <span className="carrier-tender-num">Заявка № ТЗ-{String(t.id).padStart(4, "0")}</span>
+                  <span className="carrier-tender-num">{t.privateTender?"Закрытый тендер · ":""}Заявка № ТЗ-{String(t.id).padStart(4, "0")}</span>
                   <h4>
                     {t.origin} → {t.destination}
                   </h4>
+                  <button type="button" onClick={e=>{reverse(t);e.currentTarget.closest(".carrier-tab-stack")?.scrollIntoView()}}>Найти обратный</button>
                   <div className="carrier-tender-meta">
                     <span>
                       <CalendarDays size={14} /> {t.tripDate ? dateText(t.tripDate, true) : "Дата не указана"} в {t.tripTime}
@@ -645,9 +670,9 @@ export function TendersTab({
       ) : (
         <div className="carrier-panel carrier-empty-box">
           <Megaphone size={30} />
-          <h3>Пока нет открытых тендеров</h3>
+          <h3>{tenders.length?"Нет совпадений":"Пока нет открытых тендеров"}</h3>
           <p>
-            Когда заказчики будут отправлять общие заявки на подбор автобуса, они сразу появятся здесь.
+            {tenders.length?"Измените условия поиска или сбросьте фильтры.":"Здесь появятся заявки заказчиков и закрытые приглашения."}
           </p>
         </div>
       )}
@@ -909,6 +934,7 @@ export function OrdersTab({
             <div className="deal-paid-alert" role="status"><CircleCheck size={16} /><span>Заказчик отменил эту заявку.</span></div>
           )}
 
+          <Documents key={activeOrder.id} order={activeOrder.id} role="carrier"/>
           <div className="carrier-chat-messages">
             {activeOrder.messages.map((m) => (
               <div key={m.id} className={`carrier-msg role-${m.senderRole}`}>

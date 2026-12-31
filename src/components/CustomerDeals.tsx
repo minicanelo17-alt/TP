@@ -1,5 +1,6 @@
 "use client";
 
+import {Invitations,Documents,Prices} from "./Operations";
 import FleetMonitor from "@/components/FleetMonitor";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
@@ -114,6 +115,7 @@ export default function CustomerDeals({ autoOpenId, onFindCarrier }: { autoOpenI
         <p>Здесь приходят ответы перевозчиков, счета с реквизитами и документы. Оплата производится напрямую перевозчику, без комиссии TransPort.</p>
       </div>
 
+      {!signedOut && <><Invitations reload={reload}/><Prices/></>}
       {signedOut ? (
         <div className="customer-deals-empty"><MessageSquareText size={28} /><h3>Войдите, чтобы видеть свои заявки</h3>
           <a className="deal-pay-link" href="/account?mode=login&next=%2F%3Fview%3Dorders">Войти как заказчик</a></div>
@@ -155,6 +157,7 @@ export default function CustomerDeals({ autoOpenId, onFindCarrier }: { autoOpenI
                 )}
               </div>
 
+              <Documents key={"d"+active.id} order={active.id} role="customer"/>
               {active.carrierUserId && (active.status === "approved" || active.status === "paid" || active.status === "completed") && <FleetMonitor key={active.id} role="customer" order={active.id} />}
 
               {!active.carrierUserId && (
