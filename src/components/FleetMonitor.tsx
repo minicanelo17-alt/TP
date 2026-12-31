@@ -37,6 +37,9 @@ type Vehicle = {
   seats: number;
   external_id: string | null;
   last_fix: string | null;
+  view_until: string | null;
+  view_lat: number | null;
+  view_lon: number | null;
 };
 type Order = {
   id: number;
@@ -124,7 +127,8 @@ function Connection({
       </h3>
       <p>
         Настройте передачу из Traccar или другой системы с отправкой JSON по
-        HTTPS. Один ключ действует для всего вашего парка.
+        HTTPS. Один ключ действует для всего вашего парка. Сохраните ID датчика
+        и нажмите «Смотреть ТС без заказа» под нужной машиной.
       </p>
       {source?.blocked ? (
         <p className="fm-warn">
@@ -207,10 +211,10 @@ function Connection({
               })}
             </code>
             <p>
-              3. Привяжите каждый датчик к машине ниже. До начала рейса
-              проверяется только время сигнала. Сверьте ID и автобус у
-              поставщика. Координаты появятся после начала показа и нового
-              пакета.
+              3. Привяжите каждый датчик к машине ниже. Без включённого
+              просмотра и активного рейса хранится только время сигнала. Сверьте
+              ID и автобус у поставщика. Координаты появятся после начала показа
+              и нового пакета.
             </p>
           </details>
           {copied && <small role="status">{copied}</small>}
@@ -261,6 +265,65 @@ function Connection({
                 />
               </label>
               <button type="submit">Сохранить</button>
+              {v.external_id &&
+                source?.connected &&
+                (v.view_until && Date.parse(v.view_until) > now ? (
+                  <div>
+                    <small>
+                      Личный просмотр до {stamp(v.view_until, true)} МСК
+                    </small>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void act(
+                          { action: "hide", vehicle: v.id },
+                          "Личный просмотр выключен",
+                        )
+                      }
+                    >
+                      Выключить просмотр
+                    </button>
+                  </div>
+                ) : (
+                  <details style={{ flexBasis: "100%" }}>
+                    <summary>Смотреть ТС без заказа</summary>
+                    <p>
+                      Точка будет доступна только вашему парку после нового
+                      сигнала. Показ заказчику включается отдельно.
+                    </p>
+                    <div className="fm-row">
+                      {[1, 4, 8].map((hours) => (
+                        <button
+                          key={hours}
+                          type="button"
+                          onClick={() => {
+                            if (
+                              confirm(
+                                "Подтверждаю право просматривать местоположение машины " +
+                                  vehicleName(v) +
+                                  " в течение " +
+                                  hours +
+                                  " ч. Включить?",
+                              )
+                            )
+                              void act(
+                                {
+                                  action: "view",
+                                  vehicle: v.id,
+                                  external: v.external_id,
+                                  authorized: true,
+                                  hours,
+                                },
+                                "Просмотр включён. Ждём новую точку от датчика.",
+                              );
+                          }}
+                        >
+                          На {hours} ч
+                        </button>
+                      ))}
+                    </div>
+                  </details>
+                ))}
               {v.external_id && (
                 <button
                   type="button"
@@ -466,7 +529,21 @@ export default function FleetMonitor({
         cache: "no-store",
         signal: AbortSignal.timeout(10000),
       });
-      if (!res.ok) throw Error();
+      if (!res.ok) {
+        if (n !== seq.current) return;
+        setFault(
+          res.status === 404
+            ? "На сервере отсутствует модуль мониторинга (/api/fleet). Попросите владельца обновить сайт."
+            : res.status === 403
+              ? "Сеанс завершён или открыт другой кабинет. Войдите заново."
+              : "Сервис мониторинга временно недоступен. Код " +
+                res.status +
+                ". Попробуйте обновить данные.",
+        );
+        setData(undefined);
+        setToken("");
+        return;
+      }
       const snapshot: Snapshot = await res.json();
       if (n !== seq.current) return;
       setOffset(snapshot.now - Date.now());
@@ -547,6 +624,28 @@ export default function FleetMonitor({
       ? [{ ...r, lat: r.lat, lon: r.lon }]
       : [],
   );
+  const privateFleet = carrier
+    ? (data?.vehicles || []).filter(
+        (v) => v.view_until && Date.parse(v.view_until) > now,
+      )
+    : [];
+  const privatePoints = privateFleet.flatMap((v, i) =>
+    fresh(v.last_fix, now) &&
+    typeof v.view_lat === "number" &&
+    typeof v.view_lon === "number" &&
+    !online.some((r) => r.vehicle === v.id)
+      ? [
+          {
+            id: -1 - i,
+            lat: v.view_lat,
+            lon: v.view_lon,
+            model: v.model + " · " + v.external_id,
+            order_id: null,
+          },
+        ]
+      : [],
+  );
+  const markers = [...points, ...privatePoints];
   const blocked = carrier && sources[0]?.blocked;
   const status = (r: Run) =>
     fresh(r.fix, now) ? "На связи" : r.fix ? "Сигнал устарел" : "Без координат";
@@ -599,8 +698,16 @@ export default function FleetMonitor({
                   owner ? sources.length : data.vehicles?.length,
                 ],
                 ["В рейсе", active.length],
-                ["На связи", online.length],
-                ["Без сигнала", active.length - online.length],
+                [
+                  "На связи",
+                  carrier ? (sources[0]?.online ?? 0) : online.length,
+                ],
+                [
+                  "Без сигнала",
+                  carrier
+                    ? (sources[0]?.devices ?? 0) - (sources[0]?.online ?? 0)
+                    : active.length - online.length,
+                ],
               ].map(([label, val]) => (
                 <div key={label}>
                   <strong>{val}</strong>
@@ -627,6 +734,16 @@ export default function FleetMonitor({
               {stamp(new Date(data.now).toISOString())}
             </small>
           )}
+          {carrier && (
+            <Connection
+              source={sources[0]}
+              vehicles={data.vehicles || []}
+              token={token}
+              hide={() => setToken("")}
+              act={act}
+              now={now}
+            />
+          )}
           {carrier && !blocked && (
             <details
               className="fm-card"
@@ -636,9 +753,26 @@ export default function FleetMonitor({
               <Assign orders={orders} vehicles={free} act={act} />
             </details>
           )}
-          {points.length > 0 &&
+          {!!privateFleet.length && (
+            <div className="fm-card">
+              <b>Личный просмотр · {privateFleet.length} ТС</b>
+              <p>
+                Без заказа координаты видны только вашему парку. Для остановки
+                нажмите «Выключить просмотр» у машины.
+              </p>
+              {privateFleet.map((v) => (
+                <small key={v.id}>
+                  {v.model} · {v.external_id} ·{" "}
+                  {v.view_lat !== null && fresh(v.last_fix, now)
+                    ? "Получена точка в " + stamp(v.last_fix)
+                    : "Ожидаем свежие координаты"}
+                </small>
+              ))}
+            </div>
+          )}
+          {markers.length > 0 &&
             (mapOpen ? (
-              <FleetMap points={points} />
+              <FleetMap points={markers} />
             ) : (
               <div className="fm-card">
                 <button
@@ -647,7 +781,7 @@ export default function FleetMonitor({
                   onClick={() => showMap(true)}
                 >
                   <MapPin size={16} />
-                  Показать на карте · {points.length}
+                  Показать на карте · {markers.length}
                 </button>
                 <small>
                   При открытии карты загружаются участки местности с
@@ -682,7 +816,7 @@ export default function FleetMonitor({
               Сейчас нет активных рейсов.{" "}
               {owner
                 ? "После подключения парков здесь появятся статусы и сбои связи."
-                : "Карта появится после запуска рейса и первого свежего сигнала."}
+                : "Можно смотреть свой автопарк без заказа или назначить машину на рейс."}
             </p>
           )}
           {active.map((r) => (
@@ -770,16 +904,6 @@ export default function FleetMonitor({
               )}
             </article>
           ))}
-          {carrier && (
-            <Connection
-              source={sources[0]}
-              vehicles={data.vehicles || []}
-              token={token}
-              hide={() => setToken("")}
-              act={act}
-              now={now}
-            />
-          )}
           {owner && (
             <div className="fm-card">
               <h3>

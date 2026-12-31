@@ -4,12 +4,19 @@ export const expire = `UPDATE fleet_runs SET ended=expires,stage='Срок по�
 
 // Read paths also check expires, independently of background cleanup.
 export function startFleetCleanup() {
-  const state = globalThis as typeof globalThis & { fleetCleanup?: NodeJS.Timeout };
+  const state = globalThis as typeof globalThis & {
+    fleetCleanup?: NodeJS.Timeout;
+  };
   if (state.fleetCleanup) return;
   const sweep = async () => {
     try {
       await pool.query(expire);
-      await pool.query("DELETE FROM fleet_runs WHERE ended < now()-interval '30 days'");
+      await pool.query(
+        "UPDATE fleet_devices SET view_started=NULL,view_until=NULL,view_lat=NULL,view_lon=NULL WHERE view_until<=now()",
+      );
+      await pool.query(
+        "DELETE FROM fleet_runs WHERE ended < now()-interval '30 days'",
+      );
     } catch {
       console.error("[fleet] Не удалось очистить просроченные рейсы");
     }

@@ -11,7 +11,7 @@ export default function FleetMap({
     lat: number;
     lon: number;
     model: string;
-    order_id: number;
+    order_id: number | null;
   }[];
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -49,7 +49,7 @@ export default function FleetMap({
     points.forEach((p) => {
       const pos = L.latLng(p.lat, p.lon);
       const tag = document.createElement("strong");
-      tag.textContent = p.model + " · № " + p.order_id;
+      tag.textContent = p.order_id ? p.model + " · № " + p.order_id : p.model;
       L.circleMarker(pos, {
         color: "#fff",
         fillColor: "#077457",

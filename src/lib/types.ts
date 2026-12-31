@@ -320,7 +320,7 @@ function matchSingleCityToken(token: string): string {
     .replaceAll("ё", "е")
     .replace(/[.,]/g, "")
     .replace(/\s+/g, " ");
-  if (CITY_ALIASES[key]) return CITY_ALIASES[key];
+  if (Object.hasOwn(CITY_ALIASES, key)) return CITY_ALIASES[key];
   const exact = CITIES.find(
     (c) => c.toLowerCase().replaceAll("ё", "е") === key,
   );
@@ -358,7 +358,7 @@ export function parseAddressEndpoint(raw: string): {
     if (lower === prefix) {
       return { city: canonicalCity, address: "", full: canonicalCity };
     }
-    if (lower.startsWith(prefix + " ")) {
+    if (prefix !== "нижний" && lower.startsWith(prefix + " ")) {
       const rest = trimmed.slice(prefix.length).replace(/^[\s,-]+/, "").trim();
       if (rest) {
         return {
@@ -396,7 +396,7 @@ export function normalizeCityList(raw: unknown): string[] {
   const seen = new Set<string>();
   const result: string[] = [];
   for (const item of items) {
-    const city = parseAddressEndpoint(String(item ?? "")).city.trim().slice(0, 100);
+    const city = matchSingleCityToken(String(item ?? "").replace(/\s+/g, " ")).slice(0, 100);
     if (city.length < 2) continue;
     const key = city.toLowerCase().replaceAll("ё", "е");
     if (seen.has(key)) continue;
