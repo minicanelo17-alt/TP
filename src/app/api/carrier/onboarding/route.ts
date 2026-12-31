@@ -1,5 +1,5 @@
 import { and, count, desc, eq } from "drizzle-orm";
-import { db } from "@/db";
+import { db, pool } from "@/db";
 import { carrierOrders, carrierPayments, carrierProfiles, carrierVehicles, routeTenders } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import {
@@ -333,6 +333,8 @@ export async function POST(request: Request) {
     if (fields.action === "deleteVehicle") {
       const id = val("id");
       if (!/^[0-9a-f-]{36}$/i.test(id)) return respond({ error: "Неверный транспорт." }, 400);
+      const active = await pool.query("SELECT 1 FROM fleet_runs WHERE carrier=$1 AND vehicle=$2 AND ended IS NULL AND expires>now()", [user.id,id]);
+      if (active.rowCount) return respond({error:"Сначала завершите показ рейса в разделе ГЛОНАСС."},409);
       await db.delete(carrierVehicles).where(and(eq(carrierVehicles.id, id), eq(carrierVehicles.userId, user.id)));
       await syncIfApproved(user.id, user.email);
       return respond({ ok: true });
