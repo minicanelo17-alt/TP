@@ -1,0 +1,80 @@
+.rt-board .rr {
+  margin: 0;
+  padding: 12px;
+  background: #0b261e;
+}
+.rt-board.rr .rr-toggle {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  text-align: left;
+  align-items: center;
+  width: 100%;
+  gap: 12px;
+  white-space: normal;
+  background: transparent;
+  border: 0;
+  padding: 5px;
+}
+.rr-toggle small {
+  display: block;
+  font-weight: 400;
+}
+.rr-toggle b {
+  font-size: 19px;
+}
+.rr-icon {
+  display: grid;
+  place-items: center;
+  background: #c2ff83;
+  color: #102c22;
+  border-radius: 50%;
+  width: 44px;
+  height: 44px;
+}
+.rr-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 14px;
+}
+.rr-chart {
+  display: grid;
+  grid-template-columns: repeat(24, 1fr);
+  align-items: end;
+  height: 56px;
+  gap: 3px;
+}
+.rr-chart i {
+  display: block;
+  border-radius: 4px 4px 0 0;
+}
+.rr-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #acd2c2;
+  margin-top: -9px;
+}
+.rr-match {
+  display: grid;
+  gap: 10px;
+  border-top: 1px solid #325844;
+  padding-top: 14px;
+}
+.rr-grid b svg {
+  display: inline;
+  vertical-align: middle;
+}
+@media (max-width: 620px) {
+  .rt-board.rr .rr-toggle {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+  .rr-toggle strong {
+    grid-row: 2;
+    grid-column: 2;
+  }
+  .rr-icon {
+    width: 34px;
+    height: 34px;
+  }
+}

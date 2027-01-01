@@ -577,7 +577,7 @@ export default function CarrierOnboarding() {
                     <MapPin size={20} /><span>Машины на карте<small>Заявки и ГЛОНАСС</small></span>
                   </button>
                   <button type="button" onClick={() => { setBoardMode("all"); setTab("tenders"); }}>
-                    <BusFront size={20} /><span>Обратный рейс<small>Предложить или найти</small></span>
+                    <BusFront size={20} /><span>Обратный рейс<small>Радар спроса и публикация</small></span>
                   </button>
                   <button type="button" onClick={() => { setBoardMode("private"); setTab("tenders"); }}>
                     <ClipboardList size={20} /><span>Закрытые тендеры<small>Мои приглашения</small></span>

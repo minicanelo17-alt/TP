@@ -1,0 +1,4 @@
+export const publicCompanies = `SELECT DISTINCT ON (p.user_id) p.user_id,c.id AS card,p.company_name,p.children_allowed,p.unavailable_dates FROM carrier_profiles p JOIN catalog_entries c ON c.data->>'ownerUserId'=p.user_id::text WHERE p.status='approved' AND c.hidden=0 AND coalesce(c.data->>'status','active')='active' AND coalesce(c.data->>'demo','false')!='true' ORDER BY p.user_id,c.id`;
+export const fields = `r.id,r.origin,r.destination,r.departure,r.price,r.notes,v.model,v.seats,v.year,p.company_name,p.children_allowed`;
+export const tables = `FROM return_trips r JOIN carrier_vehicles v ON v.id=r.vehicle AND v.user_id=r.carrier`;
+export const available = `r.departure>now() AND NOT r.closed AND r.booking IS NULL AND NOT (p.unavailable_dates ? to_char(r.departure AT TIME ZONE 'Europe/Moscow','YYYY-MM-DD')) AND NOT EXISTS(SELECT 1 FROM fleet_runs f WHERE f.vehicle=r.vehicle AND f.ended IS NULL AND f.started<=r.departure AND f.expires>r.departure)`;

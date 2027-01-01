@@ -1,4 +1,5 @@
 "use client";
+import RouteRadar from "@/components/RouteRadar";
 import { useState, useEffect, type FormEvent } from "react";
 import {
   BusFront,
@@ -48,6 +49,8 @@ export default function Returns({
   role,
   onOrder,
 }: Props) {
+  const [departure, setDeparture] = useState(""),
+    [chosen, setChosen] = useState("");
   const mine = !!vehicles;
   const [rows, set] = useState<Ride[]>([]),
     [version, reload] = useState(0),
@@ -109,6 +112,8 @@ export default function Returns({
         return;
       }
       select(0);
+      setChosen("");
+      setDeparture("");
       say(done);
       reload((v) => v + 1);
       if (data.order) onOrder?.(data.order);
@@ -197,8 +202,34 @@ export default function Returns({
           </button>
         )}
       </div>
+      {mine && (
+        <RouteRadar
+          mode="carrier"
+          vehicle={chosen}
+          choose={(x, y, time, capacity) => {
+            a(x);
+            b(y);
+            setDeparture(time);
+            select(-1);
+            setChosen(
+              vehicles?.find((v) => v.id === chosen && v.seats >= capacity)
+                ?.id ||
+                vehicles
+                  ?.filter((v) => v.seats >= capacity)
+                  .sort((a, b) => a.seats - b.seats)[0]?.id ||
+                "",
+            );
+            say("Проверьте машину и время выезда, укажите цену за автобус.");
+            window.requestAnimationFrame(() =>
+              document
+                .getElementById("rt-publish")
+                ?.scrollIntoView({ block: "center" }),
+            );
+          }}
+        />
+      )}
       {mine && edit === -1 && (
-        <form onSubmit={(e) => form(e)}>
+        <form id="rt-publish" onSubmit={(e) => form(e)}>
           {!!legs?.length && (
             <label>
               Заполнить по своему заказу
@@ -225,13 +256,24 @@ export default function Returns({
             {cities}
             <label>
               Отправление по Москве
-              <input type="datetime-local" required name="departure" />
+              <input
+                type="datetime-local"
+                required
+                name="departure"
+                value={departure}
+                onChange={(e) => setDeparture(e.target.value)}
+              />
             </label>
           </div>
           <div className="rt-fields">
             <label>
               Машина
-              <select name="vehicle" required defaultValue="">
+              <select
+                name="vehicle"
+                required
+                value={chosen}
+                onChange={(e) => setChosen(e.target.value)}
+              >
                 <option value="" disabled>
                   Выберите ТС
                 </option>
@@ -306,6 +348,22 @@ export default function Returns({
             Сбросить
           </button>
         </div>
+      )}
+      {!mine && role === "customer" && (
+        <RouteRadar
+          mode="customer"
+          from={from}
+          to={to}
+          day={date}
+          count={count}
+          kids={search?.withChildren}
+          booked={onOrder}
+        />
+      )}
+      {!mine && !role && (
+        <a href="/account?mode=login&role=customer">
+          Войти, чтобы включить радар рейсов
+        </a>
       )}
       {notice && <strong role="status">{notice}</strong>}
       {!visible.length && (

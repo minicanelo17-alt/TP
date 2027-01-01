@@ -15,10 +15,13 @@ const json = (body: object, status = 200) =>
     headers: { "Cache-Control": "private, no-store" },
   });
 const fail = (error: string, status = 400) => json({ error }, status);
-const publicCompanies = `SELECT DISTINCT ON (p.user_id) p.user_id,c.id AS card,p.company_name,p.children_allowed,p.unavailable_dates FROM carrier_profiles p JOIN catalog_entries c ON c.data->>'ownerUserId'=p.user_id::text WHERE p.status='approved' AND c.hidden=0 AND coalesce(c.data->>'status','active')='active' AND coalesce(c.data->>'demo','false')!='true' ORDER BY p.user_id,c.id`;
-const fields = `r.id,r.origin,r.destination,r.departure,r.price,r.notes,v.model,v.seats,v.year,p.company_name,p.children_allowed`;
-const tables = `FROM return_trips r JOIN carrier_vehicles v ON v.id=r.vehicle AND v.user_id=r.carrier`;
-const available = `r.departure>now() AND NOT r.closed AND r.booking IS NULL AND NOT (p.unavailable_dates ? to_char(r.departure AT TIME ZONE 'Europe/Moscow','YYYY-MM-DD')) AND NOT EXISTS(SELECT 1 FROM fleet_runs f WHERE f.vehicle=r.vehicle AND f.ended IS NULL AND f.started<=r.departure AND f.expires>r.departure)`;
+import {
+  publicCompanies,
+  fields,
+  tables,
+  available,
+} from "@/lib/return-catalog";
+import { alertWatchers } from "@/lib/route-radar";
 export async function GET(req: Request) {
   const params = new URL(req.url).searchParams;
   if (params.has("mine")) {
@@ -113,6 +116,13 @@ export async function POST(req: Request) {
     await recordConsent(req, "tender", { userId: u.id, email: u.email }, [
       "return_trip_publication",
     ]);
+    after(async () => {
+      try {
+        await alertWatchers(result.rows[0].id);
+      } catch {
+        console.error("[radar] Notification failed");
+      }
+    });
     return json(result.rows[0], 201);
   }
   if (!Number.isInteger(b.id)) return fail("Выберите рейс");
@@ -200,6 +210,28 @@ export async function POST(req: Request) {
       b.id,
       order,
     ]);
+    if (b.watch !== undefined) {
+      const removed = await c.query(
+        "DELETE FROM route_watches WHERE id=$1 AND customer=$2 AND from_key=$3 AND to_key=$4 AND $5::timestamptz BETWEEN earliest AND latest AND passengers=$6 AND children=$7 AND (budget IS NULL OR budget>=$8)",
+        [
+          b.watch,
+          u.id,
+          normalizeCityKey(r.origin),
+          normalizeCityKey(r.destination),
+          r.departure,
+          n,
+          !!b.children,
+          r.price,
+        ],
+      );
+      if (!removed.rowCount) {
+        await c.query("ROLLBACK");
+        return fail(
+          "Поиск остановлен или условия изменились. Обновите радар.",
+          409,
+        );
+      }
+    }
     email = r.email;
     await c.query("COMMIT");
   } catch {

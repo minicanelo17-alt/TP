@@ -351,16 +351,76 @@ try {
     price: 32000,
   };
   await request(route, other.cookie, listing, 409);
+  const radar = "/api/radar";
+  const watch = {
+    action: "watch",
+    origin: "СПб",
+    destination: "МСК",
+    date: departure.slice(0, 10),
+    start: "17:00",
+    end: "19:00",
+    passengers: 21,
+    budget: 35000,
+    publicationConsent: true,
+  };
+  await request(radar, p.cookie, watch, 403);
+  await request(radar + "?owner=1", u.cookie, undefined, 403);
+  await request(radar, u.cookie, { ...watch, start: "21:30" }, 400);
+  await request(radar, u.cookie, watch, 201);
+  await request(radar, u.cookie, watch, 409);
+  await request(
+    radar,
+    foreign.cookie,
+    { ...watch, passengers: 39, start: "18:30", end: "20:00", budget: 30000 },
+    201,
+  );
+  const wid = (await request(radar, u.cookie)).watches[0].id;
+  await request(radar, foreign.cookie, { action: "remove", id: wid }, 404);
+  const peak = async (q, c) =>
+    (await request(radar + q, c)).routes.find(
+      (r) => r.day === watch.date && r.origin === listing.origin,
+    );
+  const stats = await peak("?owner=1", admin);
+  assert.deepEqual([stats.best, stats.start, stats.end], [2, 1110, 1140]);
+  assert.equal((await peak("?vehicle=" + v2, p.cookie)).best, 1);
+  const popular = await peak("?vehicle=" + v, p.cookie);
+  assert.equal(popular.best, 2);
+  assert.ok(
+    !("budget" in popular || "customer" in popular || "email" in popular),
+  );
+  await request(radar + "?vehicle=" + v, other.cookie, undefined, 403);
   const ride = await request(route, p.cookie, listing, 201);
-  const mine=await request(route+"?mine=1",p.cookie);
-  assert.ok(mine.rows.find(r=>r.id===ride.id)?.visible);
-  assert.ok(!(await request(route+"?mine=1",other.cookie)).rows.some(r=>r.id===ride.id));
-  assert.ok((await request(route+"?from="+encodeURIComponent("СПб")+"&to="+encodeURIComponent("МСК"))).rows.some(r=>r.id===ride.id));
+  assert.equal(
+    (await request(radar, u.cookie)).watches[0].rides[0].id,
+    ride.id,
+  );
+  const second = (await request(radar, foreign.cookie)).watches[0];
+  assert.equal(second.rides.length, 0);
+  await request(radar, foreign.cookie, { action: "remove", id: second.id });
+  const mine = await request(route + "?mine=1", p.cookie);
+  assert.ok(mine.rows.find((r) => r.id === ride.id)?.visible);
+  assert.ok(
+    !(await request(route + "?mine=1", other.cookie)).rows.some(
+      (r) => r.id === ride.id,
+    ),
+  );
+  assert.ok(
+    (
+      await request(
+        route +
+          "?from=" +
+          encodeURIComponent("СПб") +
+          "&to=" +
+          encodeURIComponent("МСК"),
+      )
+    ).rows.some((r) => r.id === ride.id),
+  );
   const publicRide = async () =>
     (await request(route)).rows.find((r) => r.id === ride.id);
   assert.equal((await publicRide()).price, 32000);
   assert.ok(!("vehicle" in (await publicRide())));
   const ask = {
+    watch: wid,
     action: "request",
     id: ride.id,
     price: 32000,
@@ -372,17 +432,23 @@ try {
     publicationConsent: true,
   };
   await request(route, u.cookie, { ...ask, passengers: 45 }, 409);
+  await request(route, u.cookie, { ...ask, watch: second.id }, 409);
+  assert.ok(await publicRide());
   const booked = await request(route, u.cookie, ask, 201);
   ids.push(booked.order);
+  assert.equal((await request(radar, u.cookie)).watches.length, 0);
   assert.equal(await publicRide(), undefined);
   await request(route, foreign.cookie, ask, 409);
   await db.query("UPDATE carrier_orders SET status='approved' WHERE id=$1", [
     booked.order,
   ]);
-  assert.equal((await car()).orders.find(r=>r.id===booked.order).suggested,v);
+  assert.equal(
+    (await car()).orders.find((r) => r.id === booked.order).suggested,
+    v,
+  );
   await car({ ...start, order: booked.order });
-  const later=(await car({action:"key"})).token;
-  await post(point(),204,later);
+  const later = (await car({ action: "key" })).token;
+  await post(point(), 204, later);
   const scheduled = await request(
     fleet + "customer&order=" + booked.order,
     u.cookie,
@@ -482,7 +548,7 @@ try {
   console.log(
     "OK",
     checks,
-    "requests: fleet registration, private map, multiple buses, returns, tenders, documents, pricing and privacy",
+    "requests: fleet registration, private map, multiple buses, radar, returns, tenders, documents, pricing and privacy",
   );
 } finally {
   const fixture = "SELECT id FROM users WHERE email=$1";
