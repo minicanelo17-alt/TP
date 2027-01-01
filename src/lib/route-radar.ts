@@ -98,7 +98,7 @@ export async function alertWatchers(id: number, reduction = false) {
             r.price +
             " ₽ за автобус",
           "Проверьте доступность в разделе «Радар рейсов». Бронирование не выполнено.",
-          customerDealsLink(),
+          customerDealsLink().replace("#messages","#offers"),
           "Это однократное уведомление.",
         ].join("\n\n"),
       );

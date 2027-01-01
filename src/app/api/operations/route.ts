@@ -166,7 +166,7 @@ export async function POST(req: Request) {
     await c.query("BEGIN");
     const t = (
       await c.query(
-        "SELECT * FROM route_tenders WHERE id=$1 AND customer_user_id=$2 AND invited IS NOT NULL AND status='open' FOR UPDATE",
+        "SELECT * FROM route_tenders WHERE id=$1 AND customer_user_id=$2 AND status='open' FOR UPDATE",
         [b.id, u.id],
       )
     ).rows[0];
@@ -178,7 +178,7 @@ export async function POST(req: Request) {
     if (b.action === "award") {
       const f = (
         await c.query(
-          `SELECT f.*,p.id AS card FROM tender_offers f JOIN (${directory}) p ON p.user_id=f.carrier_user_id WHERE f.tender_id=$1 AND f.id=$2 AND f.carrier_user_id=ANY($3::uuid[]) AND (NOT $4 OR p.children_allowed)`,
+          `SELECT f.*,p.id AS card FROM tender_offers f JOIN (${directory}) p ON p.user_id=f.carrier_user_id WHERE f.tender_id=$1 AND f.id=$2 AND ($3::uuid[] IS NULL OR f.carrier_user_id=ANY($3::uuid[])) AND (NOT $4 OR p.children_allowed)`,
           [t.id, b.offer, t.invited, t.is_children_trip],
         )
       ).rows[0];
@@ -187,7 +187,7 @@ export async function POST(req: Request) {
         f.price !== b.price ||
         f.vehicle_proposed !== b.vehicle ||
         f.comment !== b.comment ||
-        Date.parse(t.trip_date + "T" + t.trip_time + ":00+03:00") <= Date.now()
+        !(Date.parse(t.trip_date + "T" + t.trip_time + ":00+03:00") > Date.now())
       ) {
         await c.query("ROLLBACK");
         return bad("Проверьте дату и обновите предложения", 409);

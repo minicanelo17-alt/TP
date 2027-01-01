@@ -104,6 +104,7 @@
     {"idx":15,"version":"7","when":1798848000000,"tag":"0015_support_inbox","breakpoints":true},
     {"idx":16,"version":"7","when":1798934400000,"tag":"0016_fleet_returns","breakpoints":true},
     {"idx":17,"version":"7","when":1799020800000,"tag":"0017_route_radar","breakpoints":true},
-    {"idx":18,"version":"7","when":1799107200000,"tag":"0018_dispatch","breakpoints":true}
+    {"idx":18,"version":"7","when":1799107200000,"tag":"0018_dispatch","breakpoints":true},
+    {"idx":19,"version":"7","when":1799193600000,"tag":"0019_customer","breakpoints":true}
   ]
 }

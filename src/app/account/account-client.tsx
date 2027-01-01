@@ -8,7 +8,7 @@ import ConsentChecks from "@/components/ConsentChecks";
 const allowedReturn = () => {
   const next = new URLSearchParams(window.location.search).get("next");
   if (next && /^\/\?carrier=\d{1,9}(&tab=reviews)?$/.test(next)) return next;
-  return ["/?view=orders", "/?view=favorites", "/?view=security"].includes(next || "") ? next : null;
+  return ["/account/customer","/?view=orders", "/?view=favorites", "/?view=security"].includes(next || "") ? next : null;
 };
 
 const benefits = [
@@ -66,7 +66,7 @@ export default function AccountClient() {
         window.location.assign("/account/carrier");
         return;
       }
-      setUser(data.user);
+      window.location.assign("/account/customer");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Не удалось выполнить запрос.");
     } finally {
@@ -125,7 +125,7 @@ export default function AccountClient() {
                 {user.inn && <div><span>ИНН</span><strong>{user.inn}</strong></div>}
               </div>
               <div className="auth-honest-note"><CircleAlert size={17} /><span>{user.role === "carrier" ? "В личном кабинете перевозчика доступны условия размещения, анкета компании, управление автопарком, подписка, биржа заказов и входящие чаты." : "Ваш аккаунт сохранён на сервере. Вы можете искать транспорт, оставлять заявки перевозчикам и писать отзывы."}</span></div>
-              <a className="auth-submit" href={user.role === "carrier" ? "/account/carrier" : "/"}>{user.role === "carrier" ? "Открыть кабинет перевозчика" : "Перейти к поиску"} <ArrowRight size={17} /></a>
+              <a className="auth-submit" href={user.role === "carrier" ? "/account/carrier" : "/account/customer"}>{user.role === "carrier" ? "Открыть кабинет перевозчика" : "Открыть кабинет заказчика"} <ArrowRight size={17} /></a>
               <a href="/account/reset" className="auth-logout"><KeyRound size={16} /> Сменить пароль через email</a>
               <button type="button" className="auth-logout" onClick={logout} disabled={busy}><LogOut size={16} /> Выйти из аккаунта</button>
             </div>

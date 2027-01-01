@@ -73,13 +73,14 @@ export async function GET(req: Request) {
     ).rows;
   }
   const order = Number(new URL(req.url).searchParams.get("order"));
-  if (!carrier && !owner && (!Number.isSafeInteger(order) || order <= 0))
+  const allMine=a.role==="customer" && new URL(req.url).searchParams.get("scope")==="mine";
+  if (!allMine && !carrier && !owner && (!Number.isSafeInteger(order) || order <= 0))
     return denied();
   const scope = owner
     ? "TRUE"
     : carrier
       ? "r.carrier=$1 AND o.carrier_user_id=$1"
-      : "o.customer_user_id=$1 AND o.id=$2 AND o.carrier_user_id=r.carrier";
+      : allMine?"o.customer_user_id=$1 AND o.carrier_user_id=r.carrier AND r.ended IS NULL": "o.customer_user_id=$1 AND o.id=$2 AND o.carrier_user_id=r.carrier";
   const fields = owner
     ? `o.carrier_name,r.carrier,CASE WHEN r.dispatch AND r.ended IS NULL AND r.fix>now()-interval '90 seconds' THEN jsonb_build_object('lat',r.lat,'lon',r.lon) END AS position`
     : `r.pickup,r.vehicle,r.plate,v.year,v.seats,o.passengers, o.origin,o.destination,
@@ -91,7 +92,7 @@ export async function GET(req: Request) {
  FROM fleet_runs r JOIN carrier_orders o ON o.id=r.order_id LEFT JOIN carrier_vehicles v ON v.id=r.vehicle AND v.user_id=r.carrier
  WHERE ${scope} AND ((r.ended IS NULL AND ${active} AND r.expires>now()) OR r.ended>now()-interval '30 days')
  ORDER BY r.ended DESC NULLS FIRST,r.started DESC`,
-      owner ? [] : carrier ? [a.id] : [a.id, order],
+      owner ? [] : carrier||allMine ? [a.id] : [a.id, order],
     )
   ).rows;
   return json(response);

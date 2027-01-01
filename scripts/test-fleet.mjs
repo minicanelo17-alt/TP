@@ -464,6 +464,16 @@ try {
   );
   assert.ok(Date.parse(scheduled.runs[0].started) > Date.now());
   assert.equal(scheduled.runs[0].lat, null);
+  const allMine = fleet + "customer&scope=mine";
+  assert.ok(
+    (await request(allMine, u.cookie)).runs.some(
+      (r) => r.order_id === booked.order,
+    ),
+  );
+  assert.equal((await request(allMine, foreign.cookie)).runs.length, 0);
+  assert.ok(
+    (await request(allMine, u.cookie)).runs.every((r) => r.lat === null),
+  );
   const dx = "/api/dispatch";
   await request(dx, "", undefined, 403);
   await request(dx + "?owner=1", p.cookie, undefined, 403);

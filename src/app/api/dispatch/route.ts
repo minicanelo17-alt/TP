@@ -21,7 +21,7 @@ round(d.view_lat::numeric,1)::float8 lat,round(d.view_lon::numeric,1)::float8 lo
 FROM fleet_devices d JOIN fleet_sources s ON d.carrier=s.carrier AND NOT s.blocked
 JOIN carrier_vehicles v ON d.vehicle=v.id AND d.carrier=v.user_id JOIN (${publicCompanies}) p ON v.user_id=p.user_id JOIN users u ON u.id=p.user_id JOIN carrier_profiles h ON h.user_id=p.user_id
 WHERE d.nearby_until>now() AND d.view_until>now() AND d.last_fix>now()-interval '5 min' AND d.view_lat IS NOT NULL AND d.view_lon IS NOT NULL AND ${free}`;
-const score = `SELECT o.carrier_user_id, count(*)::int samples,round(100*avg((a.arrived<=a.planned+interval '5 min')::int))::int percent FROM dispatch_arrivals a JOIN carrier_orders o ON o.id=a.job WHERE a.arrived IS NOT NULL AND a.planned<=now() AND a.planned>now()-interval '90 days' AND o.status='completed' GROUP BY o.carrier_user_id`;
+import {punctuality as score} from "@/lib/punctuality";
 function valid(x: unknown, y: unknown) {
   return (
     typeof x === "number" &&
@@ -362,7 +362,7 @@ export async function POST(req: Request) {
         mail.push({
           email: a.email,
           title,
-          link: client ? customerDealsLink() : carrierDealsLink() + "#dispatch",
+          link: client ? customerDealsLink().replace("#messages","#map") : carrierDealsLink() + "#dispatch",
         });
     };
     if (action === "cancel" && car && r.carrier_user_id === u.id) {

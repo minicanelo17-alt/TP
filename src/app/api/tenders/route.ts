@@ -47,6 +47,7 @@ export async function POST(request: Request) {
 
   try {
     const user = await getCurrentUser();
+    if(body.fromDesk && user?.role!=="customer")return json({error:"Войдите в кабинет заказчика."},403);
     const [created] = await db.insert(routeTenders).values({
       customerUserId: user?.id || null,
       origin,

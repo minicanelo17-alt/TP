@@ -115,6 +115,10 @@ export default function Marketplace({
     );
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const favoritesBusy = useRef(new Set<number>());
+  const [deskSaved,setDeskSaved]=useState<number[]>([]);
+  const deskUser=authUser?.role==="customer"&&!initialPreviewSandbox;
+  const favorites=deskUser?deskSaved:state?.favorites||[];
+  useEffect(()=>{if(!deskUser)return;let live=true;fetch("/api/customer?favorites=1",{cache:"no-store"}).then(r=>r.json()).then(d=>{if(live&&d.saved)setDeskSaved(d.saved)}).catch(()=>{});return()=>{live=false}},[deskUser]);
   const initialized = useRef(false);
   useEffect(() => {
     fetch("/api/auth/me", { cache: "no-store", credentials: "same-origin" })
@@ -165,6 +169,7 @@ export default function Marketplace({
     setResults(r.carriers);
   }, [refresh, trip, filteredByRoute]);
   const navigate = useCallback((v: View) => {
+    if(!initialPreviewSandbox&&authUser?.role==="customer"&&(v==="orders"||v==="favorites")){window.location.assign("/account/customer#"+v);return}
     if (v === "carrier" && !initialPreviewSandbox) {
       window.location.assign("/account?role=carrier");
       return;
@@ -248,9 +253,10 @@ export default function Marketplace({
     favoritesBusy.current.add(id);
     try {
       const s = state || (await getData<Workspace>());
-      const saved = !s.favorites.includes(id);
+      const saved = !(deskUser?deskSaved:s.favorites).includes(id);
+      if(deskUser){const r=await fetch("/api/customer",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"favorite",id,saved})});if(!r.ok)throw Error("Не удалось изменить избранное");setDeskSaved(old=>saved?[...new Set([...old,id])]:old.filter(x=>x!==id))}
       if (saved) trackCarrier("favorite", id);
-      await perform("favorite", { carrierId: id, saved });
+      if(!deskUser)await perform("favorite", { carrierId: id, saved });
       setState((prev) => {
         const p = prev || s;
         return {
@@ -329,8 +335,8 @@ export default function Marketplace({
           {v === "orders" && initialPreviewSandbox && !!state?.bookings.length && (
             <small>{state.bookings.length}</small>
           )}
-          {v === "favorites" && !!state?.favorites.length && (
-            <small>{state.favorites.length}</small>
+          {v === "favorites" && !!favorites.length && (
+            <small>{favorites.length}</small>
           )}
         </button>
       ))}
@@ -417,7 +423,7 @@ export default function Marketplace({
             )}
             <span className="header-divider" />
             <a
-              href="/account"
+              href={deskUser?"/account/customer":authUser?.role==="carrier"?"/account/carrier":"/account"}
               className="profile-button"
               title={authUser ? "Личный кабинет" : "Вход и регистрация заказчика или перевозчика"}
               aria-label={authUser ? "Личный кабинет" : "Войти или зарегистрироваться"}
@@ -443,7 +449,7 @@ export default function Marketplace({
                   ? <>Как прошла поездка с <b>{item.carrierName}</b>? Оцените перевозчика — это займёт минуту.</>
                   : <>Поездка с <b>{item.carrierName}</b> состоялась? Подтвердите её и оцените перевозчика.</>}
               </span>
-              <button type="button" className="deal-pay-link" onClick={() => { setAutoOpenOrderId(item.orderId); navigate("orders"); }}>
+              <button type="button" className="deal-pay-link" onClick={() => { if(deskUser)return window.location.assign("/account/customer#messages/"+item.orderId);setAutoOpenOrderId(item.orderId); navigate("orders"); }}>
                 {item.kind === "rate" ? "Оценить" : "Подтвердить поездку"}
               </button>
               <button type="button" className="home-attention-close" aria-label="Скрыть напоминание" onClick={() => {
@@ -480,14 +486,14 @@ export default function Marketplace({
               }
               onNavigate={navigate}
             />
-            <Returns key={filteredByRoute?JSON.stringify(trip):"all"} search={filteredByRoute?trip:undefined} role={authUser?.role} onOrder={id=>{setAutoOpenOrderId(id);navigate("orders")}}/>
+            <Returns key={filteredByRoute?JSON.stringify(trip):"all"} search={filteredByRoute?trip:undefined} role={authUser?.role} onOrder={id=>{if(deskUser)return window.location.assign("/account/customer#messages/"+id);setAutoOpenOrderId(id);navigate("orders")}}/>
             <Catalog
               key={`${filteredByRoute ? "route" : "all"}-${trip.origin}-${trip.destination}-${trip.date}-${trip.passengers}`}
               carriers={results}
               trip={trip}
               filteredByRoute={filteredByRoute}
               onShowAll={() => void showAllCarriers()}
-              favorites={state?.favorites || []}
+              favorites={favorites}
               onFavorite={favorite}
               onOpen={setSelected}
               onOpenBroadcast={() => setBroadcastTrip(trip)}
@@ -507,10 +513,10 @@ export default function Marketplace({
               <p>Перевозчики, которых вы сохранили для будущих поездок.</p>
             </div>
             <Catalog
-              carriers={all.filter((c) => state?.favorites.includes(c.id))}
+              carriers={all.filter((c) => favorites.includes(c.id))}
               favoriteMode
               trip={trip}
-              favorites={state?.favorites || []}
+              favorites={favorites}
               onFavorite={favorite}
               onOpen={setSelected}
               onSearchPage={() => navigate("search")}
@@ -607,7 +613,7 @@ export default function Marketplace({
           c={selected}
           trip={trip}
           account={state?.account || null}
-          saved={state?.favorites.includes(selected.id) || false}
+          saved={favorites.includes(selected.id) || false}
           onSave={() => favorite(selected.id)}
           onClose={() => {
             setSelected(null);
@@ -627,6 +633,7 @@ export default function Marketplace({
           }}
           onBooked={async (id) => {
             await refresh();
+            if(deskUser)return window.location.assign("/account/customer#messages/"+id);
             setAutoOpenOrderId(id);
             navigate("orders");
             notify(
@@ -642,6 +649,7 @@ export default function Marketplace({
           onClose={() => setBroadcastTrip(null)}
           onCreated={async (id) => {
             setBroadcastTrip(null);
+            if(deskUser)return window.location.assign("/account/customer#tenders");
             await refresh();
             navigate("orders");
             notify(

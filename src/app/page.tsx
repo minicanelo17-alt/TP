@@ -14,7 +14,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     redirect(current?.role === "carrier" ? "/account/carrier" : "/account?role=carrier");
   }
   if (requestedView === "orders" || requestedView === "favorites" || requestedView === "security") {
-    if (!await getCurrentUser()) redirect(`/account?mode=login&next=${encodeURIComponent(`/?view=${requestedView}`)}`);
+    const current=await getCurrentUser();
+    if(current?.role==="customer"&&requestedView!=="security")redirect("/account/customer#"+requestedView);
+    if (!current) redirect(`/account?mode=login&next=${encodeURIComponent(`/?view=${requestedView}`)}`);
   }
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required at runtime");
   await db.execute(sql`select 1`);

@@ -38,14 +38,14 @@ const money = (v: number) => `${new Intl.NumberFormat("ru-RU").format(v)} ₽`;
 const deal = (id: number) => `TP-${String(id).padStart(4, "0")}`;
 const when = (iso: string) => new Date(iso).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short" });
 
-async function fetchDeals() {
-  const response = await fetch("/api/orders", { cache: "no-store" });
+async function fetchDeals(id?:number|null) {
+  const response = await fetch("/api/orders"+(id?"?id="+id:""), { cache: "no-store" });
   if (response.status === 401 || response.status === 403) return null;
   if (!response.ok) throw new Error("Не удалось загрузить заявки.");
   return (await response.json() as { orders: Deal[] }).orders;
 }
 
-export default function CustomerDeals({ autoOpenId, onFindCarrier }: { autoOpenId?: number | null; onFindCarrier: () => void }) {
+export default function CustomerDeals({ autoOpenId, onFindCarrier,compact=false,onRead }: { compact?:boolean;onRead?:(id:number)=>void; autoOpenId?: number | null; onFindCarrier: () => void }) {
   const [deals, setDeals] = useState<Deal[] | null>(null);
   const [signedOut, setSignedOut] = useState(false);
   const [activeId, setActiveId] = useState<number | null>(autoOpenId ?? null);
@@ -62,17 +62,20 @@ export default function CustomerDeals({ autoOpenId, onFindCarrier }: { autoOpenI
     setDeals(list);
     setActiveId((prev) => (prev && list.some((d) => d.id === prev) ? prev : list[0]?.id ?? null));
   }, []);
-  const reload = useCallback(async () => apply(await fetchDeals()), [apply]);
+  const only=compact?autoOpenId:null;
+  const reload = useCallback(async () => apply(await fetchDeals(only)), [apply,only]);
 
   useEffect(() => {
     let alive = true;
-    const tick = () => fetchDeals().then((list) => { if (alive) apply(list); }).catch(() => { if (alive) setError("Не удалось загрузить заявки."); });
+    const tick = () => fetchDeals(only).then((list) => { if (alive) apply(list); }).catch(() => { if (alive) setError("Не удалось загрузить заявки."); });
     tick();
     const timer = window.setInterval(tick, 30_000);
     return () => { alive = false; window.clearInterval(timer); };
-  }, [apply]);
+  }, [apply,only]);
 
   const active = deals?.find((d) => d.id === activeId) || null;
+  const last=active?.messages.filter(m=>m.senderRole==="carrier").at(-1)?.id;
+  useEffect(()=>{if(!only||!last)return; void fetch("/api/customer",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"seen",id:only,message:last})}).then(r=>{if(r.ok)onRead?.(only)}).catch(()=>{})},[only,last,onRead]);
   const invoice = useMemo(() => [...(active?.messages || [])].reverse().find((m) => m.offerAmount) || null, [active]);
   const closed = active ? active.status === "cancelled" || active.status === "declined" : true;
   const canReportPaid = Boolean(active && invoice && active.status !== "paid" && active.status !== "completed" && !closed);
@@ -107,17 +110,17 @@ export default function CustomerDeals({ autoOpenId, onFindCarrier }: { autoOpenI
     void post(payMode ? "reportPaid" : "message", payMode ? "Перевозчик получил уведомление об оплате." : "Сообщение отправлено перевозчику.");
   };
 
-  if (!deals) return <section className="orders-section"><div className="customer-deals-empty">Загружаем ваши заявки…</div></section>;
+  if (!deals) return <section className="orders-section"><div className="customer-deals-empty">{error||"Загружаем ваши заявки…"}</div></section>;
 
   return (
     <section className="orders-section customer-deals">
-      <div className="page-intro">
+      {!compact&&<div className="page-intro">
         <span className="eyebrow dark-eyebrow"><span className="tiny-dot" /> СДЕЛКИ С ПЕРЕВОЗЧИКАМИ</span>
         <h1>Мои заявки и чаты</h1>
         <p>Здесь приходят ответы перевозчиков, счета с реквизитами и документы. Оплата производится напрямую перевозчику, без комиссии TransPort.</p>
-      </div>
+      </div>}
 
-      {!signedOut && <><Dispatch role="customer" booked={id=>{setActiveId(id);setPayMode(false);setIssueMode(false);setFiles([]);void reload().catch(()=>setError("Обновите список заявок."))}}/><RouteRadar mode="customer" booked={id=>{setActiveId(id);setPayMode(false);setIssueMode(false);setFiles([]);void reload().catch(()=>setError("Обновите список заявок."))}}/><Invitations reload={reload}/><Prices/></>}
+      {!compact&&!signedOut && <><Dispatch role="customer" booked={id=>{setActiveId(id);setPayMode(false);setIssueMode(false);setFiles([]);void reload().catch(()=>setError("Обновите список заявок."))}}/><RouteRadar mode="customer" booked={id=>{setActiveId(id);setPayMode(false);setIssueMode(false);setFiles([]);void reload().catch(()=>setError("Обновите список заявок."))}}/><Invitations reload={reload}/><Prices/></>}
       {signedOut ? (
         <div className="customer-deals-empty"><MessageSquareText size={28} /><h3>Войдите, чтобы видеть свои заявки</h3>
           <a className="deal-pay-link" href="/account?mode=login&next=%2F%3Fview%3Dorders">Войти как заказчик</a></div>
@@ -126,8 +129,8 @@ export default function CustomerDeals({ autoOpenId, onFindCarrier }: { autoOpenI
           <p>Выберите перевозчика в каталоге и нажмите «Написать / Заказать» — заявка и чат появятся здесь.</p>
           <button type="button" className="deal-pay-link" onClick={onFindCarrier}><Search size={14} /> Найти перевозчика</button></div>
       ) : (
-        <div className="customer-deals-layout">
-          <div className="customer-deals-list">
+        <div className={compact?"cd-single":"customer-deals-layout"}>
+          {!compact&&<div className="customer-deals-list">
             {deals.map((d) => (
               <button key={d.id} type="button" className={`customer-deal-item ${d.id === activeId ? "active" : ""}`}
                 onClick={() => { setActiveId(d.id); setPayMode(false); setIssueMode(false); setFiles([]); setError(""); setNotice(""); }}>
@@ -137,7 +140,7 @@ export default function CustomerDeals({ autoOpenId, onFindCarrier }: { autoOpenI
                 <small>{d.carrierName} · {d.tripDate}{d.amount ? ` · ${money(d.amount)}` : ""}</small>
               </button>
             ))}
-          </div>
+          </div>}
 
           {active && (
             <div className="customer-deal-panel">

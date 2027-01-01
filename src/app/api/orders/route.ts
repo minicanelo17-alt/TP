@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
-import { db } from "@/db";
+import { publicCompanies } from "@/lib/return-catalog";
+import { db,pool } from "@/db";
 import { carrierOrderMessages, carrierOrders, carrierReviews, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { carrierDealsLink, dealNumber, notify, tripDayReached, withConversation } from "@/lib/order-chat";
@@ -19,8 +20,9 @@ export async function GET(request: Request) {
   if (!user) return json({ error: "Войдите в аккаунт заказчика." }, 401);
   if (user.role !== "customer") return json({ error: "Раздел доступен заказчикам." }, 403);
   try {
+    const one=Number(new URL(request.url).searchParams.get("id"));
     const orders = await db.select().from(carrierOrders)
-      .where(eq(carrierOrders.customerUserId, user.id))
+      .where(and(eq(carrierOrders.customerUserId, user.id),one?eq(carrierOrders.id,one):undefined))
       .orderBy(desc(carrierOrders.updatedAt)).limit(100);
     const carrierIds = [...new Set(orders.map((o) => o.carrierId))];
     const reviewed = new Set(carrierIds.length
@@ -82,9 +84,10 @@ export async function POST(request: Request) {
   }
 
   try {
-    const shared = await getShared();
+    const shared = body.fromDesk ? null : await getShared();
     const user = me;
-    const card = shared.carriers.find((c) => c.id === carrierId);
+    const card = body.fromDesk ? (await pool.query(`SELECT user_id AS "ownerUserId",company_name AS name,unavailable_dates AS "unavailableDates",0 AS price FROM (${publicCompanies}) p WHERE card=$1 AND (NOT $2::boolean OR children_allowed)`,[carrierId,isChildrenTrip])).rows[0]:shared?.carriers.find((c) => c.id === carrierId);
+    if(body.fromDesk && (!card?.ownerUserId || !tripDate || !(Date.parse(tripDate+"T"+tripTime+":00+03:00")>Date.now())))return json({error:"Проверьте перевозчика и дату поездки."},409);
     const busyDates = Array.isArray(card?.unavailableDates) ? card.unavailableDates.map(String) : [];
     if (tripDate && busyDates.includes(tripDate)) {
       return json({ error: "Перевозчик отметил эту дату как занятую. Выберите другую дату или другого перевозчика." }, 409);

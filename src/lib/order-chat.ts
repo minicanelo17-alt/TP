@@ -141,5 +141,5 @@ export async function notify(email: string | null | undefined, subject: string, 
     console.error("[deal-chat] SMTP delivery failed for a deal notification.");
   }
 }
-export const customerDealsLink = () => `${siteUrl()}/?view=orders`;
+export const customerDealsLink = () => `${siteUrl()}/account/customer#messages`;
 export const carrierDealsLink = () => `${siteUrl()}/account/carrier`;

@@ -1,0 +1,1 @@
+export const punctuality = `SELECT o.carrier_user_id, count(*)::int samples,round(100*avg((a.arrived<=a.planned+interval '5 min')::int))::int percent FROM dispatch_arrivals a JOIN carrier_orders o ON o.id=a.job WHERE a.arrived IS NOT NULL AND a.planned<=now() AND a.planned>now()-interval '90 days' AND o.status='completed' GROUP BY o.carrier_user_id`;

@@ -234,8 +234,8 @@ const options = [
 export default function Dispatch({
   role,
   booked,
-  board,
-}: {
+  board,expanded=false,
+}: { expanded?:boolean;
   role: "owner" | "carrier" | "customer";
   booked?: (id: number) => void;
   board?: (id: number) => void;
@@ -249,7 +249,7 @@ export default function Dispatch({
     [refresh, tick] = useState(0),
     [busy, lock] = useState(false),
     [urgent, sos] = useState(false);
-  const [open, expand] = useState(car);
+  const [open, expand] = useState(car||expanded);
   useEffect(() => {
     let ctrl: AbortController | undefined;
     const load = async () => {
