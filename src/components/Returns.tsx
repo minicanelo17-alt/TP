@@ -20,6 +20,7 @@ type Ride = {
   model: string;
   year: number;
   price: number;
+  previous_price?: number;
   seats: number;
   company_name: string;
   children_allowed: boolean;
@@ -395,7 +396,12 @@ export default function Returns({
                 {!mine && r.company_name} {r.notes}
               </p>
             </div>
-            <b>{r.price.toLocaleString("ru-RU")} ₽</b>
+            <b>
+              {r.previous_price && (
+                <del>{r.previous_price.toLocaleString("ru-RU")} ₽ </del>
+              )}{" "}
+              {r.price.toLocaleString("ru-RU")} ₽
+            </b>
             {mine ? (
               <>
                 <strong>
@@ -407,6 +413,38 @@ export default function Returns({
                         ? "Опубликовано"
                         : "Скрыто · проверьте доступность"}
                 </strong>
+                {!r.closed && !r.booking && r.price > 100 && (
+                  <details>
+                    <summary>Снизить цену</summary>
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void submit(
+                          {
+                            action: "reduce",
+                            id: r.id,
+                            price: Number(
+                              new FormData(e.currentTarget).get("price"),
+                            ),
+                          },
+                          "Новая цена опубликована",
+                        );
+                      }}
+                    >
+                      <label>
+                        Новая цена за автобус, ₽
+                        <input
+                          type="number"
+                          name="price"
+                          min={100}
+                          max={r.price - 1}
+                          required
+                        />
+                      </label>
+                      <button disabled={busy}>Опубликовать снижение</button>
+                    </form>
+                  </details>
+                )}
                 {!r.closed && (
                   <button
                     disabled={busy}

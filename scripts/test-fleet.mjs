@@ -389,7 +389,16 @@ try {
     !("budget" in popular || "customer" in popular || "email" in popular),
   );
   await request(radar + "?vehicle=" + v, other.cookie, undefined, 403);
-  const ride = await request(route, p.cookie, listing, 201);
+  const ride = await request(
+    route,
+    p.cookie,
+    { ...listing, price: 38000 },
+    201,
+  );
+  const reduce = { action: "reduce", id: ride.id, price: 32000 };
+  await request(route, other.cookie, reduce, 409);
+  await request(route, p.cookie, reduce);
+  await request(route, p.cookie, { ...reduce, price: 35000 }, 409);
   assert.equal(
     (await request(radar, u.cookie)).watches[0].rides[0].id,
     ride.id,
@@ -455,6 +464,63 @@ try {
   );
   assert.ok(Date.parse(scheduled.runs[0].started) > Date.now());
   assert.equal(scheduled.runs[0].lat, null);
+  const dx = "/api/dispatch";
+  await request(dx, "", undefined, 403);
+  await request(dx + "?owner=1", p.cookie, undefined, 403);
+  const queryNearby = { action: "near", lat: 55.75, lon: 37.61, seats: 30 };
+  const coord = { action: "pin", id: booked.order, lat: 55.75, lon: 37.61 };
+  await request(dx, foreign.cookie, coord, 409);
+  await request(dx, u.cookie, coord);
+  assert.ok(
+    (await request(dx, u.cookie)).jobs.find((x) => x.id === booked.order)
+      .planned,
+  );
+  const tnext = (
+    await db.query(
+      "insert into route_tenders(customer_user_id,origin,destination,trip_date,trip_time,passengers,contact_name,phone) select $1,'Москва','СПб',to_char((expires+interval '2 hours') at time zone 'Europe/Moscow','YYYY-MM-DD'),to_char((expires+interval '2 hours') at time zone 'Europe/Moscow','HH24:MI'),20,'X','0' from fleet_runs where order_id=$2 returning id",
+      [customer, booked.order],
+    )
+  ).rows[0].id;
+  assert.ok(
+    (await request(dx, p.cookie)).chains.some(
+      (x) => x.next === tnext && x.back && x.gap === 120,
+    ),
+  );
+  await db.query("delete from route_tenders where id=$1", [tnext]);
+  await car(view);
+  await post(point(), 204, later);
+  const share = { action: "share", vehicle: v, enabled: true };
+  await request(dx, other.cookie, share, 409);
+  await request(dx, p.cookie, share);
+  const found = (await request(dx, u.cookie, queryNearby)).found.find(
+    (x) => x.model === "Тест А",
+  );
+  assert.ok(
+    found && !("lat" in found) && !("lon" in found) && !("email" in found),
+  );
+  await request(dx, p.cookie, { ...share, enabled: false });
+  assert.ok(
+    !(await request(dx, u.cookie, queryNearby)).found.some(
+      (x) => x.model === "Тест А",
+    ),
+  );
+  await db.query("update dispatch_arrivals set planned=now() where job=$1", [
+    booked.order,
+  ]);
+  await db.query(
+    "update fleet_runs set started=now()-interval '1 minute' where order_id=$1",
+    [booked.order],
+  );
+  await post(point(), 204, later);
+  assert.ok(
+    (await request(dx, u.cookie)).jobs.find((x) => x.id === booked.order)
+      .arrived,
+  );
+  await db.query("update carrier_orders set status='completed' where id=$1", [
+    booked.order,
+  ]);
+  assert.equal((await request(dx, p.cookie)).stats[0].percent, 100);
+
   await db.query("UPDATE carrier_orders SET status='cancelled' WHERE id=$1", [
     booked.order,
   ]);
@@ -525,6 +591,118 @@ try {
   assert.equal((await request(doc, foreign.cookie)).rows.length, 0);
   const priceUrl = api + "?mode=prices";
   const extra = (await request("/api/auth/me", other.cookie)).user.id;
+  await db.query(
+    "insert into carrier_profiles(user_id,company_name,inn,license_number,phone,status) values ($1,'Партнёр','1','1','1','approved') on conflict(user_id) do update set status='approved'",
+    [extra],
+  );
+  await db.query("insert into catalog_entries(id,data) values($1,$2)", [
+    card - 10000000,
+    { ownerUserId: extra, name: "Партнёр", id: card - 10000000 },
+  ]);
+  {
+    const bus = (
+      await db.query(
+        "insert into carrier_vehicles(user_id,model,seats,year,price_per_day) values($1,'Запасной',55,2025,1000) returning id",
+        [extra],
+      )
+    ).rows[0].id;
+    const job = (
+      await db.query(
+        "insert into carrier_orders(carrier_user_id,carrier_id,carrier_name,customer_user_id,origin,destination,trip_date,trip_time,passengers,contact_name,phone,status) values($1,0,'Тест',$2,'Москва, дом 7','Тверь','2030-01-01','10:00',17,'X','0','approved') returning id",
+        [carrier, customer],
+      )
+    ).rows[0].id;
+    ids.push(job);
+    const call = {
+      action: "call",
+      urgent: true,
+      id: job,
+      lat: 55.7,
+      lon: 37.6,
+      consent: true,
+    };
+    await request(dx, other.cookie, call, 409);
+    await request(dx, p.cookie, call);
+    const help = (await request(dx, p.cookie)).calls.find((x) => x.job === job);
+    assert.ok(
+      (await request(dx + "?owner=1", admin)).calls.some(
+        (x) => x.id === help.id,
+      ),
+    );
+    const incoming = (await request(dx, other.cookie)).calls.find(
+      (x) => x.id === help.id,
+    );
+    assert.equal(incoming.origin, "Москва");
+    assert.ok(!incoming.job && !incoming.phone);
+    const bid = { action: "bid", id: help.id, vehicle: bus, price: 23000 };
+    await request(dx, other.cookie, { ...bid, vehicle: v }, 409);
+    await request(dx, other.cookie, bid);
+    const withdrawn = (await request(dx, p.cookie)).calls.find(
+      (x) => x.id === help.id,
+    ).offers[0].id;
+    await request(dx, other.cookie, {
+      action: "withdraw",
+      id: help.id,
+      bid: withdrawn,
+    });
+    assert.equal(
+      (await request(dx, p.cookie)).calls.find((x) => x.id === help.id).offers
+        .length,
+      0,
+    );
+    await request(dx, other.cookie, bid);
+    const choose = {
+      action: "choose",
+      id: help.id,
+      bid: (await request(dx, p.cookie)).calls.find((x) => x.id === help.id)
+        .offers[0].id,
+    };
+    await request(dx, p.cookie, choose);
+    assert.ok(
+      !(await request(dx, foreign.cookie)).calls.some((x) => x.id === help.id),
+    );
+    assert.ok(
+      (await request(dx, u.cookie)).calls.some((x) => x.id === help.id),
+    );
+    const accept = { ...choose, action: "accept", price: 23000, consent: true };
+    await request(dx, foreign.cookie, accept, 403);
+    await request(dx, u.cookie, { ...accept, price: 1 }, 403);
+    await db.query(
+      "UPDATE carrier_orders SET customer_reported_paid_at=now() WHERE id=$1",
+      [job],
+    );
+    await request(dx, u.cookie, accept, 409);
+    await db.query(
+      "UPDATE carrier_orders SET customer_reported_paid_at=NULL WHERE id=$1",
+      [job],
+    );
+    const switched = await request(dx, u.cookie, accept);
+    ids.push(switched.order);
+    assert.equal(
+      (await db.query("select status from carrier_orders where id=$1", [job]))
+        .rows[0].status,
+      "cancelled",
+    );
+    assert.equal(
+      (
+        await db.query(
+          "select carrier_user_id from carrier_orders where id=$1",
+          [switched.order],
+        )
+      ).rows[0].carrier_user_id,
+      extra,
+    );
+    await request(dx, u.cookie, accept, 409);
+    await request(dx, other.cookie, {
+      ...call,
+      id: switched.order,
+      urgent: false,
+    });
+    const pass = (await request(dx, other.cookie)).calls.find(
+      (x) => x.job === switched.order,
+    );
+    await request(dx, other.cookie, { action: "cancel", id: pass.id });
+  }
   const extraAccount = await account("carrier", 5);
   const third = (await request("/api/auth/me", extraAccount.cookie)).user.id;
   for (let i = 0; i < 3; i++) {
@@ -548,7 +726,7 @@ try {
   console.log(
     "OK",
     checks,
-    "requests: fleet registration, private map, multiple buses, radar, returns, tenders, documents, pricing and privacy",
+    "requests: dispatch, fleet registration, private map, multiple buses, radar, returns, tenders, documents, pricing and privacy",
   );
 } finally {
   const fixture = "SELECT id FROM users WHERE email=$1";
@@ -557,8 +735,8 @@ try {
     [tag + "3@example.test"],
   );
   await db.query(
-    "delete from catalog_entries where data->>'ownerUserId' in (SELECT id::text FROM users WHERE email=$1)",
-    [tag + "1@example.test"],
+    "delete from catalog_entries where data->>'ownerUserId' in (SELECT id::text FROM users WHERE email in ($1,$2))",
+    [tag + "1@example.test", tag + "2@example.test"],
   );
   await db.query("delete from carrier_orders where id=any($1::int[])", [ids]);
   await db.query("delete from user_consents where email=any($1::text[])", [

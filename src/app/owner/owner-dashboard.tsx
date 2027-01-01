@@ -1,4 +1,5 @@
 "use client";
+import Dispatch from "@/components/Dispatch";
 import RouteRadar from "@/components/RouteRadar";
 import {Prices} from "@/components/Operations";
 
@@ -140,10 +141,10 @@ export default function OwnerDashboard() {
       {error && <div className="owner-error" role="alert"><CircleAlert size={17} /> {error}</div>}
       {loading ? <div className="owner-card">Проверяем доступ…</div> : !configured ? <div className="owner-card"><LockKeyhole size={29} /><h2>Вход владельца не настроен</h2><p>Для входа задайте в Amvera PLATFORM_ADMIN_LOGIN (логин) и PLATFORM_ADMIN_KEY (новый случайный пароль не менее 24 символов).</p></div> : !loggedIn ? <div className="owner-card owner-login"><LockKeyhole size={30} /><h2>Вход для владельца</h2><p>Это отдельная защищённая ссылка. Регистрация заказчиков и перевозчиков не даёт доступа сюда.</p><form onSubmit={login}><label>Логин администратора<input name="login" type="text" autoComplete="username" required minLength={3} maxLength={100} placeholder="Ваш логин" /></label><label>Пароль администратора<input name="password" type="password" autoComplete="current-password" required minLength={24} placeholder="Введите пароль" /></label><button disabled={busy}>{busy ? "Проверяем…" : "Войти в кабинет"}</button></form></div> : <>
         <div className="owner-topline"><div><strong>{entries.filter((e) => !e.hidden).length}</strong> компаний в публичном каталоге · <strong>{entries.filter((e) => e.hidden).length}</strong> скрыто</div><button disabled={busy} onClick={async () => { await fetch("/api/owner/session", { method: "DELETE" }); setLoggedIn(false); setEntries([]); setAnalytics(null); }}><LogOut size={15} /> Выйти</button></div>
-        <nav className="owner-tabs" aria-label="Разделы кабинета владельца"><a href="#owner-analytics">Аналитика и онлайн</a><a href="#owner-monitoring">ГЛОНАСС и заявки ТС</a><a href="#owner-radar">Радар рейсов</a><a href="#owner-deals">Сделки и поездки</a><a href="#owner-pricing">Подписка и акция</a><a href="#owner-subscriptions">Подписки перевозчиков</a><a href="#owner-catalog">Перевозчики</a><a href="#owner-reviews">Отзывы</a><a href="#owner-applications">Анкеты перевозчиков</a><a href="#owner-support">Обращения с сайта</a><a href="#owner-tools">Реклама, бухгалтерия, шапка, реквизиты</a></nav>
+        <nav className="owner-tabs" aria-label="Разделы кабинета владельца"><a href="#owner-analytics">Аналитика и онлайн</a><a href="#owner-monitoring">ГЛОНАСС и заявки ТС</a><a href="#dispatch">Диспетчерская</a><a href="#owner-radar">Радар рейсов</a><a href="#owner-deals">Сделки и поездки</a><a href="#owner-pricing">Подписка и акция</a><a href="#owner-subscriptions">Подписки перевозчиков</a><a href="#owner-catalog">Перевозчики</a><a href="#owner-reviews">Отзывы</a><a href="#owner-applications">Анкеты перевозчиков</a><a href="#owner-support">Обращения с сайта</a><a href="#owner-tools">Реклама, бухгалтерия, шапка, реквизиты</a></nav>
         {analytics && <RealAnalytics data={analytics} refresh={() => { void load().catch(() => setError("Не удалось обновить аналитику.")); }} />}
         <FleetMonitor role="owner" />
-        <div id="owner-radar"><RouteRadar mode="owner"/></div><Prices/><OwnerDeals />
+        <Dispatch role="owner"/><div id="owner-radar"><RouteRadar mode="owner"/></div><Prices/><OwnerDeals />
         {pricing && <div id="owner-pricing" className="owner-card owner-pricing"><h2>Подписка и акция для первых компаний</h2><p>Цена применяется только к новым платежам. Уже созданные счета сохраняют прежнюю сумму.</p><form onSubmit={savePricing} className="op-form">
           <div className="op-group-title">Тарифы перевозчиков, ₽ в месяц</div>
           <div className="op-fields">

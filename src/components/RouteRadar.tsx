@@ -27,6 +27,7 @@ type Slot = {
 type Ride = {
   id: number;
   price: number;
+  previous_price?: number;
   departure: string;
   company_name: string;
   model: string;
@@ -42,6 +43,7 @@ type Watch = {
   budget: number | null;
   children: boolean;
   passengers: number;
+  drop_alert: boolean;
   alert: boolean;
   notified_at: string | null;
   rides: Ride[];
@@ -192,7 +194,8 @@ export default function RouteRadar({
       {
         ...Object.fromEntries(f),
         children: f.has("children"),
-        alert: f.has("alert"),
+        alert: !!f.get("alert"),
+        drop: f.get("alert") === "drop",
       },
       "watch",
     );
@@ -323,8 +326,12 @@ export default function RouteRadar({
               </label>
               {data?.mail && (
                 <label>
-                  <input type="checkbox" name="alert" /> Одно письмо на почту
-                  аккаунта при новой подходящей публикации
+                  Одно письмо о подходящем рейсе
+                  <select name="alert">
+                    <option value="">Без писем</option>
+                    <option value="new">При новой публикации</option>
+                    <option value="drop">При снижении цены</option>
+                  </select>
                 </label>
               )}
               <label>
@@ -367,7 +374,9 @@ export default function RouteRadar({
                 <small>
                   {w.notified_at
                     ? "Уведомление запрошено"
-                    : "Ждём новую публикацию для уведомления"}
+                    : w.drop_alert
+                      ? "Ждём снижения цены"
+                      : "Ждём новую публикацию для уведомления"}
                 </small>
               )}
               {!w.rides.length && (
@@ -380,7 +389,10 @@ export default function RouteRadar({
                     <div className="rt-row">
                       <div>
                         <b>
-                          {clock(r.departure)} · {rub(r.price)}
+                          {clock(r.departure)} · {rub(r.price)}{" "}
+                          {r.previous_price && (
+                            <del>{rub(r.previous_price)}</del>
+                          )}
                         </b>
                         <p>
                           {r.company_name} · {r.model} · {r.seats} мест

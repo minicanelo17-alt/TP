@@ -1,4 +1,5 @@
 "use client";
+import Dispatch from "@/components/Dispatch";
 import RouteRadar from "@/components/RouteRadar";
 
 import {Invitations,Documents,Prices} from "./Operations";
@@ -116,7 +117,7 @@ export default function CustomerDeals({ autoOpenId, onFindCarrier }: { autoOpenI
         <p>Здесь приходят ответы перевозчиков, счета с реквизитами и документы. Оплата производится напрямую перевозчику, без комиссии TransPort.</p>
       </div>
 
-      {!signedOut && <><RouteRadar mode="customer" booked={id=>{setActiveId(id);setPayMode(false);setIssueMode(false);setFiles([]);void reload().catch(()=>setError("Обновите список заявок."))}}/><Invitations reload={reload}/><Prices/></>}
+      {!signedOut && <><Dispatch role="customer" booked={id=>{setActiveId(id);setPayMode(false);setIssueMode(false);setFiles([]);void reload().catch(()=>setError("Обновите список заявок."))}}/><RouteRadar mode="customer" booked={id=>{setActiveId(id);setPayMode(false);setIssueMode(false);setFiles([]);void reload().catch(()=>setError("Обновите список заявок."))}}/><Invitations reload={reload}/><Prices/></>}
       {signedOut ? (
         <div className="customer-deals-empty"><MessageSquareText size={28} /><h3>Войдите, чтобы видеть свои заявки</h3>
           <a className="deal-pay-link" href="/account?mode=login&next=%2F%3Fview%3Dorders">Войти как заказчик</a></div>

@@ -65,6 +65,19 @@ export async function POST(req: Request) {
     .catch(() => null);
   if (!b) return fail("Проверьте данные");
   const str = (k: string) => (typeof b[k] === "string" ? b[k].trim() : "");
+  if (b.action === "reduce" && u.role === "carrier") {
+    if (!Number.isInteger(b.price) || b.price < 100 || !Number.isInteger(b.id))
+      return fail("Проверьте цену");
+    const q = await pool.query(
+      "UPDATE return_trips SET previous_price=price,price=$3,reduced_at=now() WHERE id=$1 AND carrier=$2 AND price>$3 AND booking IS NULL AND NOT closed AND departure>now()",
+      [b.id, u.id, b.price],
+    );
+    if (!q.rowCount) return fail("Проверьте цену и доступность рейса", 409);
+    after(async () => {
+      await alertWatchers(b.id, true);
+    });
+    return json({ ok: true });
+  }
   const notes = str("notes");
   if (notes.length > 500) return fail("До 500 символов");
   if (u.role === "carrier" && b.action === "post") {

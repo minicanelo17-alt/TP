@@ -43,7 +43,7 @@ function matches(w: Watch, r: Ride) {
 export async function myWatches(customer: string) {
   const rows = (
     await pool.query<Watch>(
-      "SELECT id,origin,destination,from_key,to_key,earliest,latest,budget,children,passengers,alert,notified_at FROM route_watches WHERE customer=$1 AND latest>now() ORDER BY earliest",
+      "SELECT id,origin,destination,from_key,to_key,earliest,latest,budget,children,passengers,drop_alert,alert,notified_at FROM route_watches WHERE customer=$1 AND latest>now() ORDER BY earliest",
       [customer],
     )
   ).rows;
@@ -60,18 +60,19 @@ export async function myWatches(customer: string) {
   ).rows;
   return rows.map((w) => ({ ...w, rides: rides.filter((r) => matches(w, r)) }));
 }
-export async function alertWatchers(id: number) {
+export async function alertWatchers(id: number, reduction = false) {
   if (!resetMailConfigured()) return;
   const r = (await pool.query<Ride>(activeTrips + " AND r.id=$1", [id]))
     .rows[0];
   if (!r) return;
   const list = (
     await pool.query<Watch>(
-      "SELECT * FROM route_watches WHERE from_key=$1 AND to_key=$2 AND $3::timestamptz BETWEEN earliest AND latest AND alert AND notified_at IS NULL",
+      "SELECT * FROM route_watches WHERE from_key=$1 AND to_key=$2 AND $3::timestamptz BETWEEN earliest AND latest AND alert AND drop_alert=$4 AND notified_at IS NULL",
       [
         normalizeCityKey(r.origin),
         normalizeCityKey(r.destination),
         r.departure,
+        reduction,
       ],
     )
   ).rows;
@@ -84,9 +85,13 @@ export async function alertWatchers(id: number) {
     try {
       await sendAccountMail(
         claim.rows[0].email,
-        "TransPort · Найден обратный рейс",
+        reduction
+          ? "TransPort · Цена обратного рейса снижена"
+          : "TransPort · Найден обратный рейс",
         [
-          "Появилось предложение по вашему поиску.",
+          reduction
+            ? "Снизилась цена рейса по вашему поиску."
+            : "Появилось предложение по вашему поиску.",
           w.from_key + " → " + w.to_key,
           r.departure.toLocaleString("ru-RU", { timeZone: "Europe/Moscow" }) +
             " МСК · " +

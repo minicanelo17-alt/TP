@@ -1,0 +1,117 @@
+.rt-board.dx {
+  background:
+    radial-gradient(ellipse at 100% 0, #23564270, transparent 50%),
+    linear-gradient(130deg, #102f25, #0a211b);
+  container-type: inline-size;
+}
+.dx-grid,
+.dx-numbers,
+.dx-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  gap: 14px;
+  align-items: start;
+}
+.dx-numbers {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr));
+}
+.dx-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+}
+.dx-metrics > div {
+  background: #164233;
+  border: 1px solid #397058;
+  border-radius: 14px;
+  padding: 14px;
+  display: grid;
+  gap: 8px;
+}
+.dx .dx-metrics > div:first-child {
+  background: #bcff87;
+}
+.dx .dx-metrics > div:first-child :is(b, small) {
+  color: #133326;
+}
+.dx-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px;
+  background: #081e17;
+  border-radius: 14px;
+}
+.dx-tabs button {
+  flex: 1 1 auto;
+  border-color: transparent;
+  background: none;
+}
+.dx button[aria-pressed="true"] {
+  color: #103422;
+  background: #bcff87;
+}
+.dx button.dx-warn,
+.dx article.dx-hot {
+  color: #ffb59f;
+  border-color: #ac614b;
+}
+.dx button.dx-sos {
+  background: #ffb196;
+  color: #44180b;
+  border-color: transparent;
+}
+.dx article b {
+  font-size: 17px;
+}
+.dx .dx-offer {
+  display: grid;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid #375f50;
+}
+.dx .rt-row select {
+  width: auto;
+  max-width: 100%;
+}
+.dx button {
+  white-space: normal;
+  height: auto;
+  max-width: 100%;
+}
+.dx .rt-row > div:first-child {
+  flex-basis: 240px;
+}
+.dx .dx-grid article {
+  align-content: start;
+}
+.dx [role="status"] {
+  position: sticky;
+  top: 84px;
+  z-index: 2;
+  background: #183f30;
+  padding: 12px;
+  border-radius: 12px;
+}
+.rt-board del {
+  font-size: 0.78em;
+  color: #adbfba;
+  font-weight: 500;
+}
+.rt-board summary {
+  cursor: pointer;
+  color: #ceffac;
+}
+@container (max-width:540px) {
+  .dx .dx-tabs button {
+    flex: 1 1 45%;
+    padding: 7px;
+  }
+  .dx .dx-tabs svg {
+    display: none;
+  }
+  .dx .dx-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dx .dx-metrics b {
+    font-size: 17px;
+  }
+}

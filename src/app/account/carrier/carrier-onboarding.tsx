@@ -1,4 +1,5 @@
 "use client";
+import Dispatch from "@/components/Dispatch";
 
 import FleetMonitor from "@/components/FleetMonitor";
 
@@ -58,9 +59,9 @@ export default function CarrierOnboarding() {
   const [showConditions, setShowConditions] = useState(false);
   const [dispatchOrder, setDispatchOrder] = useState<number>();
   const [boardMode, setBoardMode] = useState<"all" | "private" | "prices">("all");
-  const [tab, setTab] = useState<"fleet" | "subscription" | "tenders" | "orders" | "analytics" | "monitor">("fleet");
+  const [tab, setTab] = useState<"fleet" | "subscription" | "tenders" | "orders" | "analytics" | "monitor" | "dispatch">("fleet");
   useEffect(() => {
-    const openMonitor = () => { if (window.location.hash === "#fleet-monitoring") setTab("monitor"); };
+    const openMonitor = () => {if(window.location.hash==="#dispatch") setTab("dispatch"); if (window.location.hash === "#fleet-monitoring") setTab("monitor"); };
     const initial = window.setTimeout(openMonitor, 0);
     window.addEventListener("hashchange", openMonitor);
     return () => { clearTimeout(initial); window.removeEventListener("hashchange", openMonitor); };
@@ -526,7 +527,8 @@ export default function CarrierOnboarding() {
                 <BusFront size={16} />
                 Мой автопарк и профиль <small>{data.vehicles.length}</small>
               </button>
-              <button type="button" className={tab === "monitor" ? "fm-tab active" : "fm-tab"} onClick={() => setTab("monitor")}><MapPin size={16} /> ГЛОНАСС и рейсы</button>
+              <button type="button" className={tab==="dispatch"?"active":""} onClick={()=>setTab("dispatch")}><ClipboardList size={16}/> Диспетчерская</button>
+<button type="button" className={tab === "monitor" ? "fm-tab active" : "fm-tab"} onClick={() => setTab("monitor")}><MapPin size={16} /> ГЛОНАСС и рейсы</button>
               <button
                 type="button"
                 className={tab === "subscription" ? "active" : ""}
@@ -561,7 +563,7 @@ export default function CarrierOnboarding() {
               </button>
             </div>
 
-            {tab === "monitor" ? <FleetMonitor role="carrier" order={dispatchOrder} /> : tab === "subscription" ? (
+            {tab==="dispatch"?<Dispatch role="carrier" board={id=>{window.location.hash="tender-"+id;setBoardMode("all");setTab("tenders")}}/>:tab === "monitor" ? <FleetMonitor role="carrier" order={dispatchOrder} /> : tab === "subscription" ? (
               <SubscriptionTab user={user} data={data} busy={busy} onCall={call} />
             ) : tab === "tenders" ? (
               <TendersTab key={boardMode} initialMode={boardMode} data={data} onCountChange={setTendersCount} onNotify={notify} />

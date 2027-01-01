@@ -113,7 +113,7 @@ export async function POST(req: Request) {
       [u.id],
     );
     const result = await c.query(
-      "INSERT INTO route_watches(customer,origin,destination,from_key,to_key,trip_day,earliest,latest,passengers,children,budget,alert) SELECT $1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12 WHERE (SELECT count(*) FROM route_watches WHERE customer=$1)<12 ON CONFLICT DO NOTHING RETURNING id",
+      "INSERT INTO route_watches(customer,origin,destination,from_key,to_key,trip_day,earliest,latest,passengers,children,budget,alert,drop_alert) SELECT $1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13 WHERE (SELECT count(*) FROM route_watches WHERE customer=$1)<12 ON CONFLICT DO NOTHING RETURNING id",
       [
         u.id,
         origin,
@@ -127,6 +127,7 @@ export async function POST(req: Request) {
         b.children === true,
         budget,
         alert,
+        alert && b.drop === true,
       ],
     );
     await c.query("COMMIT");
@@ -146,7 +147,10 @@ export async function POST(req: Request) {
     "tender",
     { userId: u.id, email: u.email },
     alert
-      ? ["anonymous_route_demand", "route_email_once"]
+      ? [
+          "anonymous_route_demand",
+          b.drop === true ? "route_price_drop_once" : "route_email_once",
+        ]
       : ["anonymous_route_demand"],
   );
   return json({ ok: true }, 201);

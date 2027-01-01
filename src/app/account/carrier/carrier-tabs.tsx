@@ -471,6 +471,7 @@ export function TendersTab({
       })
     : matches;
 
+  useEffect(()=>{if(!loading&&/^#tender-\d+$/.test(location.hash)){const card=document.getElementById(location.hash.slice(1));if(card)card.scrollIntoView({block:"center"});else onNotify("Заявка уже недоступна или вне списка биржи.",true);history.replaceState(null,"",location.pathname+location.search)}},[loading,onNotify]);
   const startOffer = (t: TenderItem) => {
     const firstVehicle = data.vehicles[0];
     setOpenOfferId(t.id);
@@ -564,7 +565,7 @@ export function TendersTab({
       ) : visibleTenders.length ? (
         <div className="carrier-cards-stack">
           {visibleTenders.map((t) => (
-            <article className="carrier-tender-card" key={t.id}>
+            <article id={"tender-"+t.id} className="carrier-tender-card" key={t.id}>
               <div className="carrier-tender-head">
                 <div>
                   <span className="carrier-tender-num">{t.privateTender?"Закрытый тендер · ":""}Заявка № ТЗ-{String(t.id).padStart(4, "0")}</span>
