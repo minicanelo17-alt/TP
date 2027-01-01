@@ -45,6 +45,7 @@ type Source = {
   last: string | null;
 };
 type Vehicle = {
+  plate?: string;
   id: string;
   model: string;
   seats: number;
@@ -62,6 +63,7 @@ type Order = {
   trip_date: string;
   trip_time: string;
   linked: boolean;
+  suggested?: string | null;
 };
 type Run = {
   position?: { lat: number; lon: number } | null;
@@ -91,7 +93,237 @@ type Run = {
   eta: string | null;
   events: { stage: string; at: string; minutes: number }[];
 };
+type Registration = {
+  vehicle: string;
+  carrier: string;
+  model: string;
+  company: string;
+  plate: string;
+  year: number;
+  seats: number;
+  details: string;
+  feedback: string;
+  status: "new" | "waiting" | "ready";
+  revision: number;
+  requested: string;
+  external_id: string | null;
+  last_fix: string | null;
+  provider: string | null;
+  connected: boolean;
+  blocked: boolean;
+};
+function RegistrationList({
+  rows,
+  owner,
+  act,
+  now,
+}: {
+  rows: Registration[];
+  owner: boolean;
+  act: Act;
+  now: number;
+}) {
+  const [filter, set] = useState(""),
+    [q, query] = useState("");
+  const cards = rows.filter(
+    (v) =>
+      (!filter || v.status === filter) &&
+      [v.company, v.model, v.plate, v.external_id, v.vehicle]
+        .join(" ")
+        .toLowerCase()
+        .includes(q.toLowerCase().trim()),
+  );
+  return (
+    <section className="fm-card">
+      <h3>
+        <BusFront size={18} />
+        {owner ? "Заявки на подключение ТС" : "Мой автопарк"} · {rows.length}
+        {owner && (
+          <button
+            type="button"
+            className="fm-main"
+            onClick={() => {
+              set("new");
+              query("");
+            }}
+          >
+            Новые · {rows.filter((v) => v.status === "new").length}
+          </button>
+        )}
+      </h3>
+      <p>
+        {owner
+          ? "Для каждого нового ТС создаётся заявка. Сверьте машину с оператором и укажите ID, который приходит в API. Для передачи нужен активный ключ парка."
+          : "Заявка на подключение создаётся при добавлении машины. Укажите госномер и ID у оператора в карточке. Выберите систему и настройте передачу данных ниже."}
+      </p>
+      <div className="fm-line">
+        <input
+          aria-label="Найти ТС"
+          placeholder="Марка, номер или ID"
+          value={q}
+          onChange={(e) => query(e.target.value)}
+        />
+        <select
+          aria-label="Статус заявки"
+          value={filter}
+          onChange={(e) => set(e.target.value)}
+        >
+          <option value="">Все машины</option>
+          {Object.entries({
+            new: "Новые",
+            waiting: "Нужны данные",
+            ready: "ID подтверждён",
+          }).map(([k, n]) => (
+            <option key={k} value={k}>
+              {n} · {rows.filter((v) => v.status === k).length}
+            </option>
+          ))}
+        </select>
+      </div>
+      {owner && (
+        <small>
+          Адрес приёма HTTPS / JSON ·{" "}
+          {typeof window !== "undefined" ? window.location.origin : ""}
+          /api/fleet/positions · ключ выпускается в кабинете перевозчика.
+        </small>
+      )}
+      <div className="fm-register">
+        {cards.map((v) => (
+          <details key={v.vehicle}>
+            <summary>
+              <strong>
+                {owner ? v.company + " · " : ""}
+                {v.model} · {v.plate || v.vehicle.slice(0, 8)}
+              </strong>
+              <small>
+                {v.status === "ready"
+                  ? "ID подтверждён"
+                  : v.status === "waiting"
+                    ? "Нужны данные"
+                    : owner
+                      ? "Новая заявка"
+                      : "Заявка у владельца"}{" "}
+                ·{" "}
+                {v.blocked
+                  ? "Заблокировано"
+                  : !v.external_id
+                    ? "Нет привязки"
+                    : !v.connected
+                      ? "Нет ключа"
+                      : fresh(v.last_fix, now)
+                        ? "На связи"
+                        : "Ждём сигнал"}
+              </small>
+            </summary>
+            <p>
+              {v.year} г. · {v.seats} мест · {systemName(v.provider)} ·{" "}
+              {stamp(v.requested, true)} МСК
+            </p>
+            <small>
+              ТС {v.vehicle} · Датчик {v.external_id || "не указан"}
+            </small>
+            {v.details && <p>Перевозчик · {v.details}</p>}
+            {v.feedback && <p>TransPort · {v.feedback}</p>}
+            <form
+              key={v.revision}
+              onSubmit={(e) => {
+                e.preventDefault();
+                const f = new FormData(e.currentTarget);
+                const ask =
+                  (e.nativeEvent as SubmitEvent).submitter?.getAttribute(
+                    "value",
+                  ) === "ask";
+                if (
+                  owner &&
+                  !ask &&
+                  !confirm(
+                    "Привязать " +
+                      v.model +
+                      " к датчику " +
+                      f.get("external") +
+                      "? Проверьте компанию и номер.",
+                  )
+                )
+                  return;
+                void act(
+                  {
+                    action: owner
+                      ? ask
+                        ? "askVehicle"
+                        : "registerVehicle"
+                      : "vehicleInfo",
+                    vehicle: v.vehicle,
+                    carrier: v.carrier,
+                    revision: v.revision,
+                    external: f.get("external"),
+                    plate: f.get("plate"),
+                    note: f.get("note"),
+                  },
+                  owner
+                    ? ask
+                      ? "Запрос передан перевозчику"
+                      : "Привязка сохранена. Проверьте сигнал."
+                    : "Данные переданы владельцу",
+                );
+              }}
+            >
+              {owner ? (
+                <label>
+                  ID датчика в API
+                  <input
+                    name="external"
+                    defaultValue={v.external_id || ""}
+                    maxLength={120}
+                  />
+                </label>
+              ) : (
+                <label>
+                  Госномер
+                  <input
+                    name="plate"
+                    required
+                    maxLength={15}
+                    defaultValue={v.plate}
+                    placeholder="А123ВС178"
+                  />
+                </label>
+              )}
+              <label>
+                {owner
+                  ? "Комментарий перевозчику"
+                  : "Система и ID датчика, без паролей и ключей"}
+                <input
+                  name="note"
+                  maxLength={500}
+                  defaultValue={owner ? "" : v.details}
+                />
+              </label>
+              <div className="fm-row">
+                <button type="submit" className="fm-main">
+                  {owner ? "Подтвердить ID" : "Передать данные"}
+                </button>
+                {owner && (
+                  <button type="submit" value="ask">
+                    Запросить уточнение
+                  </button>
+                )}
+              </div>
+            </form>
+          </details>
+        ))}
+      </div>
+      {!cards.length && (
+        <p>
+          {rows.length
+            ? "Машин по этим условиям нет."
+            : "Добавленные машины появятся здесь."}
+        </p>
+      )}
+    </section>
+  );
+}
 type Snapshot = {
+  registrations?: Registration[];
   sources?: Source[];
   vehicles?: Vehicle[];
   orders?: Order[];
@@ -112,7 +344,12 @@ const num = (id: number) => "TP-" + String(id).padStart(4, "0");
 const fresh = (s: string | null, now: number) =>
   !!s && now - Date.parse(s) < 90000;
 const vehicleName = (v: Vehicle) =>
-  v.model + " · " + v.seats + " мест · " + v.id.slice(0, 6);
+  v.model +
+  (v.plate ? " · " + v.plate : "") +
+  " · " +
+  v.seats +
+  " мест · " +
+  v.id.slice(0, 6);
 function SetupHelp({
   source,
   act,
@@ -654,7 +891,11 @@ function Connection({
                 (v.view_until && Date.parse(v.view_until) > now ? (
                   <div>
                     <small>
-                      Личный просмотр до {stamp(v.view_until, true)} МСК
+                      {v.view_until.startsWith("9999")
+                        ? "Личный просмотр до отключения"
+                        : "Личный просмотр до " +
+                          stamp(v.view_until, true) +
+                          " МСК"}
                     </small>
                     <button
                       type="button"
@@ -735,13 +976,15 @@ function Assign({
   vehicles,
   act,
   replace,
+  initial,
 }: {
   orders: Order[];
   vehicles: Vehicle[];
   act: Act;
+  initial?: number;
   replace?: Run;
 }) {
-  const [choice, select] = useState(0);
+  const [choice, select] = useState(initial || 0);
   const order = orders.find((o) => o.id === choice) || orders[0];
   if (!order || !vehicles.length)
     return (
@@ -768,7 +1011,9 @@ function Assign({
           authorized: data.get("ok") === "on",
           run: replace?.id,
         },
-        replace ? "Автобус заменён" : "Показ начат",
+        replace
+          ? "Автобус заменён"
+          : "Машина назначена. Для этого же заказа можно добавить ещё одну.",
       )
     )
       form.reset();
@@ -793,18 +1038,19 @@ function Assign({
       )}
       <div className="fm-line">
         <label>
-          Автобус · нужно {order.passengers} мест
-          <select name="vehicle" required defaultValue="">
+          Автобус · всего в заказе {order.passengers} пассажиров
+          <select
+            name="vehicle"
+            required
+            defaultValue={replace ? "" : order.suggested || ""}
+          >
             <option value="" disabled>
               Выберите машину
             </option>
             {vehicles.map((v) => (
-              <option
-                key={v.id}
-                value={v.id}
-                disabled={v.seats < order.passengers}
-              >
+              <option key={v.id} value={v.id}>
                 {vehicleName(v)} · {v.external_id || "ручной режим"}
+                {order.suggested === v.id ? " · из предложения" : ""}
               </option>
             ))}
           </select>
@@ -830,8 +1076,10 @@ function Assign({
         </label>
       </div>
       <small>
-        Начало — за час до подачи или в течение суток после неё по Москве. Без
-        датчика доступны только ручные статусы.
+        Назначьте каждую машину отдельно. Заказчик сразу увидит список.
+        Координаты открываются за час до подачи. Срок отсчитывается от подачи
+        или более позднего назначения. Без датчика доступны только ручные
+        статусы.
       </small>
       <label className="fm-check">
         <input type="checkbox" name="dispatch" />
@@ -848,7 +1096,7 @@ function Assign({
         рейса.
       </label>
       <button type="submit" className="fm-main">
-        {replace ? "Подтвердить замену" : "Начать показ заказчику"}
+        {replace ? "Подтвердить замену" : "Назначить машину"}
       </button>
     </form>
   );
@@ -1006,16 +1254,16 @@ export default function FleetMonitor({
     (r) => !r.ended && Date.parse(r.expires) > now,
   );
   const past = (data?.runs || []).filter((r) => r.ended);
-  const free = (data?.vehicles || []).filter(
-    (v) => !active.some((r) => r.vehicle === v.id),
-  );
-  const orders = (data?.orders || []).filter(
-    (o) => o.linked && !active.some((r) => r.order_id === o.id),
-  );
+  const free = data?.vehicles || [];
+  const orders = (data?.orders || []).filter((o) => o.linked);
   const sources = data?.sources || [];
   const online = active.filter((r) => fresh(r.fix, now));
   const points = online
-    .map((r) => ({ ...r, ...r.position }))
+    .map((r) => ({
+      ...r,
+      ...r.position,
+      model: r.model + (r.plate ? " · " + r.plate : ""),
+    }))
     .flatMap((r) =>
       typeof r.lat === "number" && typeof r.lon === "number"
         ? [{ ...r, lat: r.lat, lon: r.lon }]
@@ -1036,7 +1284,7 @@ export default function FleetMonitor({
             id: -1 - i,
             lat: v.view_lat,
             lon: v.view_lon,
-            model: v.model + " · " + v.external_id,
+            model: v.model + " · " + (v.plate || v.external_id),
             order_id: null,
           },
         ]
@@ -1066,8 +1314,23 @@ export default function FleetMonitor({
       : [];
   });
   const allMarkers = [...points, ...privatePoints];
-  const markers = points.some((p) => p.id === focus)
-    ? points.filter((p) => p.id === focus)
+  const capacity = (r: Run) => {
+    const group = active.filter((o) => o.order_id === r.order_id);
+    const n = group.reduce((sum, item) => sum + (item.seats || 0), 0);
+    return (
+      "Назначено ТС · " +
+      group.length +
+      " · мест " +
+      n +
+      " из " +
+      r.passengers +
+      (n < r.passengers
+        ? " · не хватает " + (r.passengers - n)
+        : " · мест достаточно")
+    );
+  };
+  const markers = allMarkers.some((p) => p.id === focus)
+    ? allMarkers.filter((p) => p.id === focus)
     : allMarkers;
   const blocked = carrier && sources[0]?.blocked;
   const status = (r: Run) =>
@@ -1090,7 +1353,7 @@ export default function FleetMonitor({
           </small>
           <h2>
             {client
-              ? "Где мой автобус?"
+              ? "Транспорт моего заказа"
               : owner
                 ? "Мониторинг рейсов"
                 : "Рейсы и датчики"}
@@ -1120,7 +1383,7 @@ export default function FleetMonitor({
                   owner ? "Парков" : "Машин",
                   owner ? sources.length : data.vehicles?.length,
                 ],
-                ["В рейсе", active.length],
+                ["Назначено", active.length],
                 [
                   "На связи",
                   carrier ? (sources[0]?.online ?? 0) : online.length,
@@ -1164,66 +1427,113 @@ export default function FleetMonitor({
               {stamp(new Date(data.now).toISOString())}
             </small>
           )}
-          {carrier && (
-            <Connection
-              reload={load}
-              source={sources[0]}
-              vehicles={data.vehicles || []}
-              token={token}
-              hide={() => setToken("")}
+          {owner && (
+            <RegistrationList
+              rows={data.registrations || []}
+              owner
               act={act}
               now={now}
             />
           )}
           {carrier && !blocked && (
-            <details
-              className="fm-card"
-              open={!!orders.length && !!free.length && !active.length}
-            >
-              <summary>Назначить автобус на заказ</summary>
-              <Assign orders={orders} vehicles={free} act={act} />
-            </details>
-          )}
-          {!!privateFleet.length && (
             <div className="fm-card">
-              <b>Личный просмотр · {privateFleet.length} ТС</b>
+              <h3>
+                <MapPin size={18} /> Весь парк · {free.length} ТС
+              </h3>
               <p>
-                Без заказа координаты видны только вашему парку. Для остановки
-                нажмите «Выключить просмотр» у машины.
+                Привязано {free.filter((v) => v.external_id).length} · личный
+                просмотр включён для {privateFleet.length}. Заказчики видят
+                только машины своего заказа.
               </p>
-              {privateFleet.map((v) => (
-                <small key={v.id}>
-                  {v.model} · {v.external_id} ·{" "}
-                  {v.view_lat !== null && fresh(v.last_fix, now)
-                    ? "Получена точка в " + stamp(v.last_fix)
-                    : "Ожидаем свежие координаты"}
+              <div className="fm-row">
+                <button
+                  type="button"
+                  className="fm-main"
+                  disabled={
+                    !sources[0]?.connected || !free.some((v) => v.external_id)
+                  }
+                  onClick={() => {
+                    if (
+                      confirm(
+                        "Подтверждаю право видеть координаты всех сейчас привязанных ТС до отключения просмотра.",
+                      )
+                    )
+                      void act(
+                        { action: "parkView", enabled: true, authorized: true },
+                        "Ждём новые сигналы. Для новых привязок повторите включение.",
+                      );
+                  }}
+                >
+                  Включить весь парк
+                </button>
+                {privateFleet.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void act(
+                        { action: "parkView", enabled: false },
+                        "Личный просмотр выключен. Показы заказов продолжаются.",
+                      )
+                    }
+                  >
+                    Выключить личный просмотр
+                  </button>
+                )}
+              </div>
+              {!sources[0]?.connected && (
+                <small>
+                  Сначала подключите систему мониторинга внизу страницы.
                 </small>
-              ))}
+              )}
             </div>
           )}
-          {!client && (
+          {carrier && !blocked && (
+            <details
+              className="fm-card"
+              open={
+                !!orders.length && !!free.length && (!active.length || !!order)
+              }
+            >
+              <summary>Назначить автобус на заказ</summary>
+              <Assign
+                initial={order}
+                orders={orders}
+                vehicles={free}
+                act={act}
+              />
+            </details>
+          )}
+          {(!client || active.length > 0) && (
             <div className="fm-row">
               <b>
-                Диспетчерская карта · {points.length} из {active.length} рейсов
+                {client
+                  ? "Транспорт заказа"
+                  : carrier
+                    ? "Карта автопарка"
+                    : "Диспетчерская карта"}{" "}
+                · на карте {allMarkers.length} из{" "}
+                {carrier ? free.length : active.length} ТС
               </b>
-              {points.length > 0 && (
+              {allMarkers.length > 0 && (
                 <select
                   aria-label="Рейс на карте"
-                  value={points.some((p) => p.id === focus) ? focus : 0}
+                  value={allMarkers.some((p) => p.id === focus) ? focus : 0}
                   onChange={(e) => setFocus(Number(e.target.value))}
                 >
                   <option value={0}>Все доступные машины</option>
-                  {points.map((p) => (
+                  {allMarkers.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {num(p.order_id)} · {p.model}
+                      {p.order_id ? num(p.order_id) : "Парк"} · {p.model}
                     </option>
                   ))}
                 </select>
               )}
               <small>
-                {owner
-                  ? "Только с разрешения перевозчика и свежим сигналом."
-                  : "На карте видны рейсы со свежим сигналом и машины личного просмотра."}
+                {client
+                  ? "Показаны только назначенные вам машины со свежим сигналом."
+                  : owner
+                    ? "Только с разрешения перевозчика и свежим сигналом."
+                    : "На карте видны рейсы со свежим сигналом и машины личного просмотра."}
               </small>
             </div>
           )}
@@ -1246,6 +1556,14 @@ export default function FleetMonitor({
                 </small>
               </div>
             ))}
+          {carrier && (
+            <RegistrationList
+              rows={data.registrations || []}
+              owner={false}
+              act={act}
+              now={now}
+            />
+          )}
           {client && !active.length && (
             <p>
               {past.length
@@ -1280,14 +1598,21 @@ export default function FleetMonitor({
             <article className="fm-card" key={r.id} aria-live="polite">
               <div className="fm-row">
                 <b>
-                  {num(r.order_id)} · {r.model}
+                  {num(r.order_id)} · {r.model} {r.plate || ""}
                 </b>
                 <span className={fresh(r.fix, now) ? "fm-live" : "fm-off"}>
-                  {status(r)}
+                  {Date.parse(r.started) > now ? "Назначено" : status(r)}
                 </span>
               </div>
               <small>
                 Подача · {r.trip_date} в {r.trip_time} МСК
+                {!owner && <div>{capacity(r)}</div>}
+                {Date.parse(r.started) > now && (
+                  <div>
+                    Координаты откроются с {stamp(r.started, true)} МСК при
+                    наличии сигнала.
+                  </div>
+                )}
               </small>
               {carrier && (
                 <label className="fm-check">
@@ -1318,13 +1643,7 @@ export default function FleetMonitor({
                     {r.model} · {r.year || "год не указан"} · мест{" "}
                     {r.seats ?? "—"} · пассажиров {r.passengers}
                   </p>
-                  <b>
-                    {!r.seats
-                      ? "Нет данных о вместимости"
-                      : r.seats >= r.passengers
-                        ? "Мест достаточно"
-                        : "Недостаточно мест"}
-                  </b>
+                  <b>{capacity(r)}</b>
                   <p>
                     Данные перевозчика. Сверьте номер и модель при посадке.
                     Проверка по госреестрам не выполняется.
@@ -1361,7 +1680,9 @@ export default function FleetMonitor({
               </small>
               {carrier && (
                 <>
-                  <Stage key={r.events.length} r={r} act={act} />
+                  {Date.parse(r.started) <= now && (
+                    <Stage key={r.events.length} r={r} act={act} />
+                  )}
                   <details>
                     <summary>Заменить автобус</summary>
                     <Assign
@@ -1406,6 +1727,17 @@ export default function FleetMonitor({
               )}
             </article>
           ))}
+          {carrier && (
+            <Connection
+              reload={load}
+              source={sources[0]}
+              vehicles={data.vehicles || []}
+              token={token}
+              hide={() => setToken("")}
+              act={act}
+              now={now}
+            />
+          )}
           {owner && (
             <div className="fm-card">
               <h3>

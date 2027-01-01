@@ -56,6 +56,7 @@ export default function CarrierOnboarding() {
   const [error, setError] = useState("");
 
   const [showConditions, setShowConditions] = useState(false);
+  const [dispatchOrder, setDispatchOrder] = useState<number>();
   const [boardMode, setBoardMode] = useState<"all" | "private" | "prices">("all");
   const [tab, setTab] = useState<"fleet" | "subscription" | "tenders" | "orders" | "analytics" | "monitor">("fleet");
   useEffect(() => {
@@ -560,12 +561,12 @@ export default function CarrierOnboarding() {
               </button>
             </div>
 
-            {tab === "monitor" ? <FleetMonitor role="carrier" /> : tab === "subscription" ? (
+            {tab === "monitor" ? <FleetMonitor role="carrier" order={dispatchOrder} /> : tab === "subscription" ? (
               <SubscriptionTab user={user} data={data} busy={busy} onCall={call} />
             ) : tab === "tenders" ? (
               <TendersTab key={boardMode} initialMode={boardMode} data={data} onCountChange={setTendersCount} onNotify={notify} />
             ) : tab === "orders" ? (
-              <OrdersTab data={data} onCountChange={setOrdersCount} onNotify={notify} />
+              <OrdersTab onDispatch={(id)=>{setDispatchOrder(id);setTab("monitor");window.requestAnimationFrame(()=>document.getElementById("fleet-monitoring")?.scrollIntoView())}} data={data} onCountChange={setOrdersCount} onNotify={notify} />
             ) : tab === "analytics" ? (
               <CarrierAnalyticsTab onOpenCalendar={() => setCalendarModalOpen(true)} />
             ) : (
@@ -573,10 +574,10 @@ export default function CarrierOnboarding() {
               <div className="carrier-fleet-section">
                 <nav className="carrier-shortcuts" aria-label="Инструменты перевозчика">
                   <button type="button" onClick={() => setTab("monitor")}>
-                    <MapPin size={20} /><span>Карта рейсов<small>ГЛОНАСС и задержки</small></span>
+                    <MapPin size={20} /><span>Машины на карте<small>Заявки и ГЛОНАСС</small></span>
                   </button>
                   <button type="button" onClick={() => { setBoardMode("all"); setTab("tenders"); }}>
-                    <BusFront size={20} /><span>Обратный рейс<small>Подобрать заказ</small></span>
+                    <BusFront size={20} /><span>Обратный рейс<small>Предложить или найти</small></span>
                   </button>
                   <button type="button" onClick={() => { setBoardMode("private"); setTab("tenders"); }}>
                     <ClipboardList size={20} /><span>Закрытые тендеры<small>Мои приглашения</small></span>
@@ -797,7 +798,7 @@ export default function CarrierOnboarding() {
           onClose={() => setVehicleModal(null)}
           onSaved={async (msg) => {
             await refresh();
-            notify(msg);
+            notify(vehicleModal==="create"?msg+" Заявка на подключение ТС отправлена владельцу. Укажите госномер в разделе «ГЛОНАСС и рейсы».":msg);
           }}
         />
       )}

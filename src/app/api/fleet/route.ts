@@ -41,19 +41,32 @@ export async function GET(req: Request) {
       )
     ).rows;
   }
+  if (owner || carrier) {
+    response.registrations = (
+      await pool.query(
+        `SELECT q.*,v.user_id AS carrier,v.model,v.year,v.seats,coalesce(p.company_name,u.name) company,
+    d.external_id,d.last_fix,s.provider,s.token_hash IS NOT NULL AS connected,s.blocked
+    FROM fleet_registration q JOIN carrier_vehicles v ON v.id=q.vehicle JOIN users u ON u.id=v.user_id
+    LEFT JOIN carrier_profiles p ON p.user_id=v.user_id LEFT JOIN fleet_sources s ON s.carrier=v.user_id
+    LEFT JOIN fleet_devices d ON d.vehicle=v.id AND d.carrier=v.user_id
+    WHERE ($1::uuid IS NULL OR v.user_id=$1) ORDER BY (q.status='new') DESC,(q.status='waiting') DESC,q.requested DESC`,
+        [a.id],
+      )
+    ).rows;
+  }
   if (carrier) {
     response.vehicles = (
       await pool.query(
-        `SELECT v.id,v.model,v.seats,d.external_id,d.last_fix,d.view_until,
+        `SELECT v.id,v.model,v.seats,q.plate,d.external_id,d.last_fix,d.view_until,
  CASE WHEN d.view_until>now() AND d.last_fix>now()-interval '90 seconds' THEN d.view_lat END AS view_lat,
- CASE WHEN d.view_until>now() AND d.last_fix>now()-interval '90 seconds' THEN d.view_lon END AS view_lon FROM carrier_vehicles v
+ CASE WHEN d.view_until>now() AND d.last_fix>now()-interval '90 seconds' THEN d.view_lon END AS view_lon FROM carrier_vehicles v LEFT JOIN fleet_registration q ON q.vehicle=v.id
  LEFT JOIN fleet_devices d ON d.vehicle=v.id AND d.carrier=v.user_id WHERE v.user_id=$1 ORDER BY v.created_at`,
         [a.id],
       )
     ).rows;
     response.orders = (
       await pool.query(
-        `SELECT o.id,o.origin,o.destination,o.trip_date,o.trip_time,o.passengers,o.customer_user_id IS NOT NULL AS linked FROM carrier_orders o
+        `SELECT o.id,o.origin,o.destination,o.trip_date,o.trip_time,o.passengers,(SELECT vehicle FROM return_trips WHERE booking=o.id LIMIT 1) AS suggested,o.customer_user_id IS NOT NULL AS linked FROM carrier_orders o
  WHERE o.carrier_user_id=$1 AND ${active} ORDER BY o.trip_date DESC,o.trip_time DESC`,
         [a.id],
       )
@@ -108,14 +121,30 @@ export async function POST(req: Request) {
   const owner = a.role === "owner";
   const carrier = owner ? b.carrier : a.id;
   if (!uuid(carrier)) return denied();
-  if (owner && !["block", "allow", "stop", "reply"].includes(action))
+  if (
+    owner &&
+    ![
+      "block",
+      "allow",
+      "stop",
+      "reply",
+      "registerVehicle",
+      "askVehicle",
+    ].includes(action)
+  )
     return denied();
-  if (!owner && ["block", "allow", "reply"].includes(action)) return denied();
+  if (
+    !owner &&
+    ["block", "allow", "reply", "registerVehicle", "askVehicle"].includes(
+      action,
+    )
+  )
+    return denied();
   const c = await pool.connect();
   let token: string | undefined;
   try {
     await c.query("BEGIN");
-    if (!owner)
+    if (!owner || ["registerVehicle", "askVehicle"].includes(action))
       await c.query(
         "INSERT INTO fleet_sources(carrier) VALUES ($1) ON CONFLICT DO NOTHING",
         [carrier],
@@ -138,7 +167,79 @@ export async function POST(req: Request) {
       if (id !== null && !result.rowCount)
         fail("Рейс уже закрыт или недоступен");
     };
-    if (action === "setup") {
+    if (["registerVehicle", "askVehicle", "vehicleInfo"].includes(action)) {
+      if (!uuid(vehicle) || !Number.isInteger(b.revision))
+        fail("Проверьте машину");
+      const row = (
+        await c.query(
+          "SELECT q.* FROM fleet_registration q JOIN carrier_vehicles v ON q.vehicle=v.id WHERE q.vehicle=$1 AND v.user_id=$2 FOR UPDATE",
+          [vehicle, carrier],
+        )
+      ).rows[0];
+      if (!row || row.revision !== b.revision)
+        fail("Заявка изменилась. Обновите список.");
+      const note = typeof b.note === "string" ? b.note.trim() : "";
+      if (note.length > 500 || note.includes("\0")) fail("До 500 символов");
+      if (action === "vehicleInfo") {
+        const plate = String(b.plate || "")
+          .toUpperCase()
+          .replace(/[\s-]/g, "");
+        if (!/^[А-ЯA-Z0-9]{5,12}$/.test(plate)) fail("Проверьте госномер");
+        await c.query(
+          "UPDATE fleet_registration SET plate=$2,details=$3,status='new',requested=now(),revision=revision+1 WHERE vehicle=$1",
+          [vehicle, plate, note],
+        );
+      } else if (action === "askVehicle") {
+        if (!note) fail("Напишите, какие данные нужны");
+        await c.query(
+          "UPDATE fleet_registration SET feedback=$2,status='waiting',revision=revision+1 WHERE vehicle=$1",
+          [vehicle, note],
+        );
+      } else {
+        const ext = typeof b.external === "string" ? b.external.trim() : "";
+        if (!ext || ext.length > 120 || /[\x00-\x1f]/.test(ext))
+          fail("Укажите ID у оператора");
+        const prev = (
+          await c.query(
+            "SELECT external_id FROM fleet_devices WHERE vehicle=$1",
+            [vehicle],
+          )
+        ).rows[0];
+        if (
+          prev &&
+          prev.external_id !== ext &&
+          (
+            await c.query(
+              "SELECT 1 FROM fleet_runs WHERE vehicle=$1 AND ended IS NULL",
+              [vehicle],
+            )
+          ).rowCount
+        )
+          fail("Нельзя менять датчик назначенного ТС");
+        await c.query(
+          `INSERT INTO fleet_devices(vehicle,carrier,external_id) VALUES ($1,$2,$3)
+         ON CONFLICT(vehicle) DO UPDATE SET external_id=$3,last_fix=NULL,view_started=NULL,view_until=NULL,view_lat=NULL,view_lon=NULL WHERE fleet_devices.external_id<>$3`,
+          [vehicle, carrier, ext],
+        );
+        await c.query(
+          "UPDATE fleet_registration SET feedback=$2,status='ready',revision=revision+1 WHERE vehicle=$1",
+          [vehicle, note],
+        );
+      }
+    } else if (action === "parkView") {
+      if (
+        typeof b.enabled !== "boolean" ||
+        (b.enabled && (!source.token_hash || b.authorized !== true))
+      )
+        fail("Подключите источник и подтвердите право просмотра");
+      const changed = await c.query(
+        b.enabled
+          ? "UPDATE fleet_devices SET view_started=now(),view_until='9999-01-01 UTC',view_lat=NULL,view_lon=NULL WHERE carrier=$1"
+          : "UPDATE fleet_devices SET view_started=NULL,view_until=NULL,view_lat=NULL,view_lon=NULL WHERE carrier=$1",
+        [carrier],
+      );
+      if (!changed.rowCount) fail("Сначала привяжите машины");
+    } else if (action === "setup") {
       if (!systems.some((item) => item.id === b.provider))
         fail("Выберите систему мониторинга");
       if (source.provider !== b.provider) {
@@ -250,6 +351,10 @@ export async function POST(req: Request) {
           "INSERT INTO fleet_devices(vehicle,carrier,external_id) VALUES ($1,$2,$3)",
           [vehicle, carrier, ext],
         );
+      await c.query(
+        "UPDATE fleet_registration SET status='new',revision=revision+1,requested=now() WHERE vehicle=$1",
+        [vehicle],
+      );
     } else if (action === "start") {
       if (!Number.isInteger(order) || !uuid(vehicle) || b.authorized !== true)
         fail("Подтвердите разрешение на показ рейса");
@@ -266,11 +371,11 @@ export async function POST(req: Request) {
       );
       if (
         !Number.isFinite(planned) ||
-        planned - Date.now() > 3600000 ||
+        planned - Date.now() > 366 * 86400000 ||
         Date.now() - planned > 86400000
       )
         fail(
-          "Начать показ можно за час до подачи и в течение суток после неё. Время московское.",
+          "Назначение доступно за год до подачи и в течение суток после неё по Москве.",
         );
       const v = (
         await c.query(
@@ -278,8 +383,7 @@ export async function POST(req: Request) {
           [vehicle, carrier],
         )
       ).rows[0];
-      if (!v || v.seats < o.passengers)
-        fail("Проверьте принадлежность машины и количество мест");
+      if (!v) fail("Машина не найдена");
       if (
         !Number.isInteger(b.hours) ||
         b.hours < 1 ||
@@ -289,8 +393,12 @@ export async function POST(req: Request) {
         b.pickup.length > 150
       )
         fail("Укажите место встречи и срок показа");
-      const plate=typeof b.plate==="string"?b.plate.toUpperCase().replace(/[\s-]/g,""):"";
-      if(plate && !/^[А-ЯA-Z0-9]{5,12}$/.test(plate)) fail("Проверьте госномер");
+      const plate =
+        typeof b.plate === "string"
+          ? b.plate.toUpperCase().replace(/[\s-]/g, "")
+          : "";
+      if (plate && !/^[А-ЯA-Z0-9]{5,12}$/.test(plate))
+        fail("Проверьте госномер");
       if (run) {
         if (
           !Number.isInteger(run) ||
@@ -304,12 +412,45 @@ export async function POST(req: Request) {
           fail("Назначение изменилось. Обновите список");
         await close("Автобус заменён", run);
       }
+      const startAt = new Date(Math.max(Date.now(), planned - 3600000));
+      const endAt = new Date(Math.max(Date.now(), planned) + b.hours * 3600000);
+      if (
+        (
+          await c.query(
+            "SELECT 1 FROM fleet_runs WHERE vehicle=$1 AND ended IS NULL AND started<$3 AND expires>$2",
+            [vehicle, startAt, endAt],
+          )
+        ).rowCount
+      )
+        fail("На это время автобус уже назначен. Выберите другой.");
       await c.query(
-        `INSERT INTO fleet_runs(carrier,vehicle,model,order_id,expires,pickup,dispatch,plate) VALUES ($1,$2,$3,$4,now()+$5::int*interval '1 hour',$6,$7,$8)`,
-        [carrier, vehicle, v.model, order, b.hours, b.pickup.trim(),b.dispatch===true,plate||null],
+        `INSERT INTO fleet_runs(carrier,vehicle,model,order_id,expires,pickup,dispatch,plate,started) VALUES ($1,$2,$3,$4,$5,$6,$7,coalesce($8,(SELECT nullif(plate,'') FROM fleet_registration WHERE vehicle=$2)),$9)`,
+        [
+          carrier,
+          vehicle,
+          v.model,
+          order,
+          endAt,
+          b.pickup.trim(),
+          b.dispatch === true,
+          plate || null,
+          startAt,
+        ],
       );
-    } else if(action==="dispatch" && Number.isInteger(run) && typeof b.enabled==="boolean"){
-      if(!(await c.query("UPDATE fleet_runs SET dispatch=$3 WHERE id=$1 AND carrier=$2 AND ended IS NULL",[run,carrier,b.enabled])).rowCount) fail("Рейс завершён");
+    } else if (
+      action === "dispatch" &&
+      Number.isInteger(run) &&
+      typeof b.enabled === "boolean"
+    ) {
+      if (
+        !(
+          await c.query(
+            "UPDATE fleet_runs SET dispatch=$3 WHERE id=$1 AND carrier=$2 AND ended IS NULL",
+            [run, carrier, b.enabled],
+          )
+        ).rowCount
+      )
+        fail("Рейс завершён");
     } else if (action === "stop" && Number.isInteger(run)) {
       await close(owner ? "Остановлено владельцем" : "Показ завершён", run);
     } else if (action === "stage" && Number.isInteger(run)) {

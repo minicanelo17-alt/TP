@@ -1,4 +1,5 @@
 "use client";
+import Returns from "@/components/Returns";
 import {Documents,Prices} from "@/components/Operations";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
@@ -509,9 +510,10 @@ export function TendersTab({
 
   return (
     <div className="carrier-tab-stack">
+      {initialMode==="all"&&<Returns vehicles={data.vehicles} legs={legs}/>}
       <Prices initiallyOpen={initialMode === "prices"}/>
       <div className="tp-tool"><div className="tp-content">
-      <div className="tp-line"><b>Обратный рейс</b><button type="button" onClick={()=>{setFrom("");setTo("");setSeats("");setAfter("");setPrivate(false);setOnlyMyCities(false)}}>Сбросить</button></div>
+      <div className="tp-line"><b>Найти заказ на обратный путь</b><button type="button" onClick={()=>{setFrom("");setTo("");setSeats("");setAfter("");setPrivate(false);setOnlyMyCities(false)}}>Сбросить</button></div>
       <p>Укажите, где и когда освободится автобус. «Найти обратный» меняет города местами. Уточните время освобождения после высадки. Поиск по 500 последним заявкам с приоритетом приглашений.</p>
       <div className="tp-grid">
       {legs.length>0 && <label>Из своего заказа<select value="" onChange={e=>{const trip=legs.find(l=>l.id===Number(e.target.value));if(trip)reverse(trip)}}><option value="">Заполнить маршрут</option>{legs.map(l=><option key={l.id} value={l.id}>№{l.id} · {l.tripDate} · {l.origin} → {l.destination}</option>)}</select></label>}
@@ -686,7 +688,9 @@ export function OrdersTab({
   data,
   onCountChange,
   onNotify,
+  onDispatch,
 }: {
+  onDispatch: (id:number)=>void;
   data: OnboardingData;
   onCountChange: (count: number) => void;
   onNotify: (message: string, isError?: boolean) => void;
@@ -936,6 +940,7 @@ export function OrdersTab({
             <div className="deal-paid-alert" role="status"><CircleCheck size={16} /><span>Заказчик отменил эту заявку.</span></div>
           )}
 
+          {(activeOrder.status==="approved"||activeOrder.status==="paid")&&!activeOrder.carrierCompletedAt&&!activeOrder.customerIssueAt&&<Button type="button" onClick={()=>onDispatch(activeOrder.id)}><BusFront size={16}/>Назначить ТС и открыть карту</Button>}
           <Documents key={activeOrder.id} order={activeOrder.id} role="carrier"/>
           <div className="carrier-chat-messages">
             {activeOrder.messages.map((m) => (

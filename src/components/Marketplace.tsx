@@ -46,6 +46,7 @@ import { SupportDialog } from "./AccountSupport";
 import { AdminArea, PartnerArea, type AdminData } from "./PartnerArea";
 import PreviewRoleDock from "./PreviewRoleDock";
 import AccountSecurity from "./AccountSecurity";
+import Returns from "./Returns";
 import CustomerDeals from "./CustomerDeals";
 import { trackCarrier } from "@/lib/carrier-tracking";
 import { Brand } from "./ui";
@@ -479,6 +480,7 @@ export default function Marketplace({
               }
               onNavigate={navigate}
             />
+            <Returns key={filteredByRoute?JSON.stringify(trip):"all"} search={filteredByRoute?trip:undefined} role={authUser?.role} onOrder={id=>{setAutoOpenOrderId(id);navigate("orders")}}/>
             <Catalog
               key={`${filteredByRoute ? "route" : "all"}-${trip.origin}-${trip.destination}-${trip.date}-${trip.passengers}`}
               carriers={results}

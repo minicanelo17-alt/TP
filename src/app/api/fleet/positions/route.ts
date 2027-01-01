@@ -74,7 +74,7 @@ export async function POST(req: Request) {
       if (d.rowCount)
         await client.query(
           `UPDATE fleet_runs SET fix=$3,lat=$4,lon=$5
- WHERE vehicle=$1 AND carrier=$2 AND ended IS NULL AND expires>now() AND started<=$3 AND (fix IS NULL OR fix<$3)`,
+ WHERE vehicle=$1 AND carrier=$2 AND ended IS NULL AND expires>now() AND started<=now() AND started<=$3 AND (fix IS NULL OR fix<$3)`,
           [d.rows[0].vehicle, source.carrier, fix, lat, lon],
         );
     }

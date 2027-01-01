@@ -84,6 +84,43 @@ try {
   await request(fleet + "carrier", u.cookie, { action: "key" }, 403);
   const setup = (provider, status) =>
     car({ action: "setup", provider }, status);
+  const queue = async () =>
+    (await owner()).registrations.find((r) => r.vehicle === v);
+  assert.equal((await queue()).status, "new");
+  assert.ok(!("registrations" in (await customerRead())));
+  assert.ok(
+    !(await request(fleet + "carrier", other.cookie)).registrations.some(
+      (r) => r.vehicle === v,
+    ),
+  );
+  const info = {
+    action: "vehicleInfo",
+    vehicle: v,
+    plate: "К123АА77",
+    note: "Датчик test-A",
+    revision: 0,
+  };
+  await request(fleet + "carrier", other.cookie, info, 409);
+  await car(info);
+  await owner({
+    action: "askVehicle",
+    vehicle: v,
+    carrier,
+    note: "Проверьте",
+    revision: 1,
+  });
+  assert.equal((await queue()).status, "waiting");
+  const registration = {
+    action: "registerVehicle",
+    vehicle: v,
+    carrier,
+    external: "test-A",
+    revision: 2,
+  };
+  await car(registration, 403);
+  await owner(registration);
+  assert.equal((await queue()).status, "ready");
+  await request(fleet + "owner", admin, registration, 409);
   await setup("unsupported", 409);
   for (const id of [
     "traccar",
@@ -203,6 +240,13 @@ try {
     [v],
   );
   assert.equal((await privateVehicle()).view_lat, null);
+  await car({ action: "parkView", enabled: true }, 409);
+  await car({ action: "parkView", enabled: true, authorized: true });
+  await sendPrivate();
+  assert.equal((await privateVehicle()).view_lat, 55.76);
+  assert.equal((await car()).vehicles.filter((x) => x.view_until).length, 2);
+  await car({ action: "parkView", enabled: false });
+  assert.equal((await privateVehicle()).view_lat, null);
   const start = {
     action: "start",
     order,
@@ -254,6 +298,13 @@ try {
   assert.equal(await dispatched(), null);
   await car({ action: "stage", run, stage: "Задержка", minutes: 12 });
   assert.equal((await customerRead()).runs[0].stage, "Задержка");
+  await car({ ...start, vehicle: v2, plate: "К746ВВ77" });
+  await post(point("test-B"));
+  const grouped = (await customerRead()).runs.filter((r) => !r.ended);
+  assert.equal(grouped.length, 2);
+  assert.ok(grouped.every((r) => r.lat === 55.75));
+  assert.equal((await customerRead(foreign.cookie)).runs.length, 0);
+  await car({ action: "stop", run: grouped.find((r) => r.vehicle === v2).id });
   await car({ ...start, run, vehicle: v2 });
   await post(point());
   assert.equal((await customerRead()).runs[0].lat, null);
@@ -287,6 +338,64 @@ try {
     card,
     { ownerUserId: carrier, name: "Тест", id: card },
   ]);
+  const route = "/api/returns";
+  const departure =
+    new Date(Date.now() + 4 * 86400000).toISOString().slice(0, 10) + "T18:30";
+  const listing = {
+    action: "post",
+    vehicle: v,
+    origin: "Санкт-Петербург",
+    destination: "Москва",
+    departure,
+    publicationConsent: true,
+    price: 32000,
+  };
+  await request(route, other.cookie, listing, 409);
+  const ride = await request(route, p.cookie, listing, 201);
+  const mine=await request(route+"?mine=1",p.cookie);
+  assert.ok(mine.rows.find(r=>r.id===ride.id)?.visible);
+  assert.ok(!(await request(route+"?mine=1",other.cookie)).rows.some(r=>r.id===ride.id));
+  assert.ok((await request(route+"?from="+encodeURIComponent("СПб")+"&to="+encodeURIComponent("МСК"))).rows.some(r=>r.id===ride.id));
+  const publicRide = async () =>
+    (await request(route)).rows.find((r) => r.id === ride.id);
+  assert.equal((await publicRide()).price, 32000);
+  assert.ok(!("vehicle" in (await publicRide())));
+  const ask = {
+    action: "request",
+    id: ride.id,
+    price: 32000,
+    passengers: 21,
+    name: "Тест",
+    phone: "0",
+    pdConsent: true,
+    policyConsent: true,
+    publicationConsent: true,
+  };
+  await request(route, u.cookie, { ...ask, passengers: 45 }, 409);
+  const booked = await request(route, u.cookie, ask, 201);
+  ids.push(booked.order);
+  assert.equal(await publicRide(), undefined);
+  await request(route, foreign.cookie, ask, 409);
+  await db.query("UPDATE carrier_orders SET status='approved' WHERE id=$1", [
+    booked.order,
+  ]);
+  assert.equal((await car()).orders.find(r=>r.id===booked.order).suggested,v);
+  await car({ ...start, order: booked.order });
+  const later=(await car({action:"key"})).token;
+  await post(point(),204,later);
+  const scheduled = await request(
+    fleet + "customer&order=" + booked.order,
+    u.cookie,
+  );
+  assert.ok(Date.parse(scheduled.runs[0].started) > Date.now());
+  assert.equal(scheduled.runs[0].lat, null);
+  await db.query("UPDATE carrier_orders SET status='cancelled' WHERE id=$1", [
+    booked.order,
+  ]);
+  assert.ok(await publicRide());
+  await request(route, other.cookie, { action: "close", id: ride.id }, 409);
+  await request(route, p.cookie, { action: "close", id: ride.id });
+  assert.equal(await publicRide(), undefined);
   const invite = {
     action: "invite",
     invited: [card],
@@ -373,7 +482,7 @@ try {
   console.log(
     "OK",
     checks,
-    "requests: access, devices, signals, replacement, alerts, cancellation, revocation, expiry",
+    "requests: fleet registration, private map, multiple buses, returns, tenders, documents, pricing and privacy",
   );
 } finally {
   const fixture = "SELECT id FROM users WHERE email=$1";
